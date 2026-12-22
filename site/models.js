@@ -66,7 +66,11 @@ function retailGap(actual, target) {
   const product = values => values.reduce((total, value) => total * value, 1);
   const labels = ["进店量", "成交率", "件单价", "连带率", "毛利率", "费用"];
   const bridge = a.map((_, index) => product([...a.slice(0, index + 1), ...t.slice(index + 1)]) - product([...a.slice(0, index), ...t.slice(index)]));
-  return [...bridge, target.expenses - actual.expenses].map((value, index) => ({ label: labels[index], value }));
+  const contributions = [...bridge, target.expenses - actual.expenses].map((value, index) => ({ label: labels[index], value }));
+  // A cost posted without sales cannot be represented by a gross margin rate.
+  const adjustment = (target.sales === 0 ? target.cost : 0) - (actual.sales === 0 ? actual.cost : 0);
+  if (adjustment) contributions.push({ label: "零销售成本调整", value: adjustment });
+  return contributions;
 }
 
 function gold(g, expenses) {

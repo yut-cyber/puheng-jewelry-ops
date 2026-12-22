@@ -7,11 +7,12 @@
   <title>璞衡 · 珠宝经营系统</title>
   <link rel="stylesheet" href="./styles.css">
   <script defer src="./models.js"></script>
+  <script defer src="./toolkit.js"></script>
   <script defer src="./app.js"></script>
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="#overview"><span class="brand-mark" aria-hidden="true"></span><span>璞衡<span class="brand-divider"></span><small>珠宝经营系统</small></span></a>
+    <a class="brand" href="#toolkit"><span class="brand-mark" aria-hidden="true"></span><span>璞衡<span class="brand-divider"></span><small>珠宝经营系统</small></span></a>
     <div class="top-actions"><span id="mode" class="mode"><i></i> 演示工作区</span><button class="avatar" type="button" data-go="data" aria-label="数据工作区">管</button></div>
   </header>
   <div class="layout">
@@ -21,7 +22,7 @@
     </aside>
     <main id="workspace">
       <section class="toolbar" aria-label="筛选条件">
-        <div class="breadcrumbs">管理工作台 <span aria-hidden="true">/</span> <strong id="location">经营总览</strong></div>
+        <div class="breadcrumbs">管理工作台 <span aria-hidden="true">/</span> <strong id="location">模型工具箱</strong></div>
         <div class="filters"><label class="select-wrap" id="store-filter"></label><label class="select-wrap" title="经营月份"><input id="month" type="month" aria-label="经营月份" required></label></div>
       </section>
       <div id="page"></div>

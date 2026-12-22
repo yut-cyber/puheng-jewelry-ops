@@ -1,7 +1,7 @@
 "use strict";
 
 const $ = selector => document.querySelector(selector);
-const nf = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1 });
+const nf = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
 const fmt = value => Number.isFinite(value) ? nf.format(value) : "—";
 const money = value => Number.isFinite(value) ? "¥" + fmt(value) : "—";
 const compact = value => Math.abs(value) >= 10000 ? "¥" + fmt(value / 10000) + "万" : money(value);
@@ -14,6 +14,7 @@ const statuses = ["待执行", "执行中", "待复盘", "已验证"];
 const monthValid = value => /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
 const statusClass = status => ({ "红色预警": "red", "橙色预警": "orange", "黄色关注": "amber", "待核实": "unknown", "运行平稳": "green" }[status]);
 const icons = {
+  toolkit: '<rect x="3" y="7" width="18" height="13" rx="3"/><path d="M8 7V4h8v3M3 12h18M12 11v3"/>',
   overview: '<rect x="3" y="3" width="7" height="7" rx="1.2"/><rect x="14" y="3" width="7" height="7" rx="1.2"/><rect x="3" y="14" width="7" height="7" rx="1.2"/><rect x="14" y="14" width="7" height="7" rx="1.2"/>',
   retail: '<path d="M4 4v16h16M8 15l4-5 4 2 4-5"/>',
   gold: '<path d="M3 9l4-5h10l4 5-9 12L3 9Zm0 0h18M7 4l5 17 5-17"/>',
@@ -28,18 +29,21 @@ const icons = {
 };
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
 const nav = [
-  ["overview", "经营总览"], ["retail", "零售诊断"], ["gold", "黄金经营"], ["risk", "风险监测"],
-  ["competition", "竞品应对"], ["actions", "行动跟踪"], ["input", "月度填报"], ["data", "数据管理"]
+  ["toolkit", "模型工具箱"], ...Object.entries(models).map(([key, model]) => [key, model.name]),
+  ["overview", "经营总览"], ["actions", "行动跟踪"], ["input", "月度填报"], ["data", "数据管理"]
 ];
 const sections = Object.fromEntries(nav);
 const storeKey = "puheng-workspace-v1-";
 const liveMonth = () => new Date().toLocaleDateString("sv-SE").slice(0, 7);
 const newWorkspace = () => ({ version: 1, mode: "live", stores: [], records: [], tasks: [] });
 
+const loadedSnapshots = new Map();
 function load(mode) {
   try {
     const saved = localStorage.getItem(storeKey + mode);
-    if (saved) return validateWorkspace(JSON.parse(saved));
+    const data = saved ? validateWorkspace(JSON.parse(saved)) : null;
+    loadedSnapshots.set(mode, saved);
+    if (data) return data;
   } catch {
     queueMicrotask(() => notify("无法读取保存的数据，请检查浏览器权限或从备份恢复。"));
   }
@@ -56,10 +60,17 @@ let dialogReturnFocus;
 function initialMonth() {
   return state.records.map(record => record.month).sort().at(-1) ?? liveMonth();
 }
-function commit(next, message) {
+function commit(next, message, restore = false) {
   try {
-    localStorage.setItem(storeKey + next.mode, JSON.stringify(next));
+    const key = storeKey + next.mode;
+    if (!restore && localStorage.getItem(key) !== loadedSnapshots.get(next.mode)) {
+      notify("本地记录已变化，本次保存已暂停。请先保留输入内容，再刷新页面核对。");
+      return false;
+    }
+    const snapshot = JSON.stringify(next);
     localStorage.setItem(storeKey + "mode", next.mode);
+    localStorage.setItem(key, snapshot);
+    loadedSnapshots.set(next.mode, snapshot);
   } catch {
     notify("保存失败。请检查浏览器存储空间或隐私设置。");
     return false;
@@ -78,7 +89,7 @@ function notify(message) {
 }
 const currentStore = () => state.stores.find(store => store.id === selection.store);
 const storeName = id => state.stores.find(store => store.id === id)?.name ?? "未设置门店";
-const activePage = () => Object.hasOwn(sections, location.hash.slice(1)) ? location.hash.slice(1) : "overview";
+const activePage = () => Object.hasOwn(sections, location.hash.slice(1)) ? location.hash.slice(1) : "toolkit";
 const recordsFor = (month = selection.month, store = selection.store) => state.records.filter(record => record.month === month && hasGroup(record, "actual") && (store === "all" || record.store === store));
 const aggregate = (records, key) => retail(Object.fromEntries(retailFields.map(([field]) => [field, sum(records.map(record => record[key]), field)])));
 function previousMonth(month, offset = 1) {
@@ -100,16 +111,15 @@ function render() {
   if (selection.store !== "all" && !currentStore()) selection.store = "all";
   chartObserver?.disconnect();
   const view = activePage();
-  $("#navigation").innerHTML = nav.map(([key, label]) => `<a href="#${key}" ${key === view ? 'aria-current="page"' : ""} ${key === "input" ? 'class="nav-break"' : ""}>${icon(key)}<span>${label}</span></a>`).join("");
+  $("#navigation").innerHTML = nav.map(([key, label]) => `<a href="#${key}" ${key === view ? 'aria-current="page"' : ""} ${key === "overview" ? 'class="nav-break"' : ""}>${icon(key)}<span>${label}</span></a>`).join("");
   $("#location").textContent = sections[view];
   $("#mode").innerHTML = `<i></i> ${state.mode === "demo" ? "演示工作区" : "正式工作区"}`;
   $("#store-filter").innerHTML = `<select id="store" aria-label="门店"><option value="all">全部门店</option>${state.stores.map(store => `<option value="${esc(store.id)}">${esc(store.name)}</option>`).join("")}</select>`;
   $("#store").value = selection.store;
   $("#month").value = selection.month;
-  const views = { overview, retailPage, goldPage, riskPage, competitionPage, actionsPage, inputPage, dataPage };
-  const viewName = view === "overview" ? view : view + "Page";
+  const views = { toolkit: toolkitPage, overview, actions: actionsPage, input: inputPage, data: dataPage };
   const page = $("#page");
-  page.innerHTML = views[viewName]();
+  page.innerHTML = Object.hasOwn(models, view) ? modelPage(view) : views[view]();
   page.classList.remove("enter");
   requestAnimationFrame(() => page.classList.add("enter"));
   if (view === "overview" && $("#trend")) drawTrend();
@@ -273,8 +283,6 @@ function focusStore(prompt) {
 }
 function retailPage() {
   const rows = recordsFor();
-  const heading = headline("零售诊断", "R-OEM · 从利润缺口倒推五个经营杠杆", pill("input", "月度填报"));
-  if (!rows.length) return heading + empty();
   const a = aggregate(rows, "actual");
   const matched = rows.filter(row => hasGroup(row, "target"));
   const t = aggregate(matched, "target");
@@ -282,8 +290,7 @@ function retailPage() {
   const gap = retailGap(matchedActual, t);
   const scale = Math.max(...gap.map(item => Math.abs(item.value)), 1);
   const leader = gap.slice().sort((left, right) => left.value - right.value)[0];
-  return heading +
-    `<div class="kpis">${kpi("实际经营利润", compact(a.profit), "销售额 × 毛利率 − 费用")}${kpi("目标经营利润", matched.length ? compact(t.profit) : "—", matched.length + " 家已填报目标")}${kpi("利润差额", matched.length ? signed(matchedActual.profit - t.profit, compact) : "—", "已填目标门店 · 实际减目标")}${kpi("客单价", money(a.atv), "件单价 × 连带率")}</div>` +
+  return `<div class="kpis">${kpi("实际经营利润", compact(a.profit), "销售额 × 毛利率 − 费用")}${kpi("目标经营利润", matched.length ? compact(t.profit) : "—", matched.length + " 家已填报目标")}${kpi("利润差额", matched.length ? signed(matchedActual.profit - t.profit, compact) : "—", "已填目标门店 · 实际减目标")}${kpi("客单价", money(a.atv), "件单价 × 连带率")}</div>` +
     `<div class="split-grid">${part("利润差异拆解", "按客流、成交、件单价、连带率、毛利率、费用顺序替换", matched.length ? `
       <div class="bridge">${gap.map(item => `<div><span>${item.label}</span><div class="bar-rail"><i style="width:${Math.abs(item.value) / scale * 100}%" class="${item.value < 0 ? "loss" : ""}"></i></div><strong class="${item.value < 0 ? "negative" : "positive"}">${signed(item.value, money)}</strong></div>`).join("")}</div>
       ${leader.value < -.01 ? `<div class="callout">优先核查 <strong>${leader.label}</strong>，对利润缺口的影响最大。 <button class="text-button" type="button" data-task="零售诊断" data-title="核查${leader.label}偏差">创建行动 ${icon("arrow")}</button></div>` : ""}` : '<p class="notice">录入同月目标后生成贡献拆解。</p>')}
@@ -295,17 +302,14 @@ function retailPage() {
 }
 
 function goldPage() {
-  const heading = headline("黄金经营", "G-OEM · 新品与换新双漏斗，分看经营、资金与敞口", pill("input", "月度填报"));
   const rows = recordsFor().filter(row => ready(row, "gold"));
-  if (!rows.length) return heading + empty("暂无黄金数据", "同一门店和月份需填报经营实际与黄金数据。");
   const reports = rows.map(row => ({ row, g: gold(row.gold, retail(row.actual).expenses) }));
   const list = reports.map(item => item.g);
   const gross = sum(list, "gramGross");
   const grams = sum(list, "grams");
   const operating = sum(list, "operating");
   const scenarioCapital = reports.reduce((total, { row, g }) => total + g.exposure * row.gold.base * rate(selection.scenario), 0);
-  return heading +
-    `<div class="kpis">${kpi("黄金交付", fmt(grams) + " 克", rows.length + " 家门店")}${kpi("黄金毛利", compact(gross), fmt(divide(gross, grams)) + " 元/克")}${kpi("经营利润", compact(operating), "已扣库存资金成本")}${kpi("财务口径利润", compact(sum(list, "financial")), "经营利润 + 敞口损益")}</div>` +
+  return `<div class="kpis">${kpi("黄金交付", fmt(grams) + " 克", rows.length + " 家门店")}${kpi("黄金毛利", compact(gross), fmt(divide(gross, grams)) + " 元/克")}${kpi("经营利润", compact(operating), "已扣库存资金成本")}${kpi("财务口径利润", compact(sum(list, "financial")), "经营利润 + 敞口损益")}</div>` +
     `<div class="split-grid">${part("克账", "新品与换新使用各自交付克重", table(["门店", "新品克重", "新品单克毛利", "换新交付", "换新单克毛利", "增重系数"], reports.map(({ row, g }) => [esc(storeName(row.store)), fmt(row.gold.newGrams) + " g", money(g.s1), fmt(row.gold.tradeGrams) + " g", money(g.s2), pct(g.addedRatio)])))}
     ${part("损益分账", "黄金及按件贡献与外生金价变动分别列示", pairs([["合并毛利", money(sum(list, "gross"))], ["库存资金成本", money(sum(list, "carry"))], ["经营利润", money(operating)], ["金价敞口损益", signed(sum(list, "capital"), money)], ["财务口径利润", money(sum(list, "financial"))]]))}</div>` +
     part("金价情景", "以各门店期初金价为基准，经营利润保持当前测算值", `
@@ -316,13 +320,10 @@ function goldPage() {
 }
 
 function riskPage() {
-  const heading = headline("风险监测", "S-RM · 资本回报、现金周转、保本边际与人才风险", pill("input", "月度填报"));
   const rows = riskRows(recordsFor().filter(row => ready(row, "gold", "risk")));
-  if (!rows.length) return heading + empty("暂无风险数据", "同一门店和月份需填报经营实际、黄金与风险数据。");
   const { record, report } = rows[0];
   const rating = badge(statusClass(report.grade), report.grade);
-  return heading +
-    (selection.store === "all" ? part("门店风险排序", "优先查看预警等级最高的门店", table(["门店", "风险等级", "年化 ROI", "店型 ROI 达成", "现金安全天数", "安全边际率"], rows.map(({ record: row, report: r }) => [
+  return (selection.store === "all" ? part("门店风险排序", "优先查看预警等级最高的门店", table(["门店", "风险等级", "年化 ROI", "店型 ROI 达成", "现金安全天数", "安全边际率"], rows.map(({ record: row, report: r }) => [
       `<button type="button" class="text-button" data-store="${esc(row.store)}">${esc(storeName(row.store))}</button>`, badge(statusClass(r.grade), r.grade), pct(r.roi), pct(r.roiAchievement), fmt(r.cashDays), pct(r.safety)
     ]))) : "") +
     `<div class="split-grid"><section class="card pane"><div class="section-head"><div><h2>${esc(storeName(record.store))}</h2><p>单店风险信号</p></div>${rating}</div>${indicatorList(report.indicators)}
@@ -332,17 +333,12 @@ function riskPage() {
 }
 
 function competitionPage() {
-  const heading = headline("竞品应对", "C-RM · 情报、价格翻译、份额度量、威胁评分、应对和复盘", pill("input", "月度填报"));
-  if (!state.stores.length) return heading + empty("尚未添加门店", "添加门店后录入商圈和竞品数据。", "data", "打开数据管理");
-  if (!currentStore()) return heading + focusStore("每家门店独立核算商圈克重份额与竞品价格。");
   const record = recordsFor()[0];
-  if (!record || !ready(record, "gold", "competition")) return heading + empty("暂无竞品数据", "同一门店和月份需填报经营实际、黄金与竞品情报。");
   const g = gold(record.gold, retail(record.actual).expenses);
   const c = competition(record.competition, g, record.gold.buyback);
   const covered = record.competition.coverage >= 90 && record.competition.evidence.trim();
   const verdict = c.cut <= .5 ? "实付接近或已具优势，优先检查牌价可见性。" : c.profitImpact > 0 ? "预计增量覆盖让利成本，可提交审批评审。" : "预计增量不足以覆盖让利，优先评估服务与货品结构。";
-  return heading +
-    `<div class="kpis">${kpi("我方实付克价", money(c.ourPaid), "挂牌 + 工费 − 让利")}${kpi("我方实付价差", signed(c.gap, money), "相对竞品 · 元/克")}${kpi("商圈克重份额", pct(c.share), c.shareChange === null ? "缺少完整的商圈估算" : signed(c.shareChange * 100, value => fmt(value) + " pt") + " 较上期")}${kpi("威胁度 TPI", fmt(c.tpi) + " 分", c.level)}</div>` +
+  return `<div class="kpis">${kpi("我方实付克价", money(c.ourPaid), "挂牌 + 工费 − 让利")}${kpi("我方实付价差", signed(c.gap, money), "相对竞品 · 元/克")}${kpi("商圈克重份额", pct(c.share), c.shareChange === null ? "缺少完整的商圈估算" : signed(c.shareChange * 100, value => fmt(value) + " pt") + " 较上期")}${kpi("威胁度 TPI", fmt(c.tpi) + " 分", c.level)}</div>` +
     `<div class="split-grid">${part("应战测算", "以当前单克毛利与价格弹性模拟追平对方实付克价", pairs([["价格竞争力 PCI", Number.isFinite(c.pci) ? c.pci.toFixed(3) : "—"], ["竞品回收价高出", signed(c.buybackGap, money) + " / 克"], ["追平所需降幅", money(c.cut) + " / 克"], ["保本销量增幅", c.breakeven === null ? "降价后无法保本或毛利缺失" : pct(c.breakeven)], ["预计销量增幅", pct(c.uplift)], ["预计月毛利影响", signed(c.profitImpact, money)], ["应对投入上限", money(c.budget)]]) + `<p class="callout">${verdict}</p>`)}
     ${part("情报与份额", "商圈分母采用客流、坪效、访谈三法加权", pairs([["证据编号", esc(record.competition.evidence || "待录入")], ["情报覆盖率", pct(rate(record.competition.coverage))], ["客流捕获法 · 45%", fmt(c.estimates[0]) + " 克"], ["坪效反推法 · 35%", fmt(c.estimates[1]) + " 克"], ["访谈归属法 · 20%", fmt(c.estimates[2]) + " 克"]]) +
       (covered ? `<button class="button primary" type="button" data-task="竞品应对" data-title="评估竞品应对方案">登记竞品行动 ${icon("arrow")}</button>` : '<p class="callout">录入证据且情报覆盖率达到 90% 后，可登记竞品行动。</p>'))}</div>`;
@@ -381,14 +377,18 @@ function inputPage() {
   if (!currentStore()) return heading + focusStore("选择要填报实际、目标与专项指标的门店。");
   const saved = state.records.find(row => row.store === selection.store && row.month === selection.month);
   const data = saved ?? emptyRecord();
-  const [tabName, fields] = fieldGroups[selection.tab];
   return heading + `<section class="card pane">
     <div class="section-head"><div><h2>${esc(currentStore().name)}</h2><p>${esc(selection.month)} · ${saved && hasGroup(saved, selection.tab) ? "已填报" : "待填报"}</p></div></div>
     <div class="segmented form-tabs" aria-label="填报模块">${Object.entries(fieldGroups).map(([key, [name]]) => `<button type="button" data-tab="${key}" aria-pressed="${key === selection.tab}">${name}</button>`).join("")}</div>
-    <form id="monthly-form"><div class="form-grid">${fieldsHTML(fields, data[selection.tab])}
-    ${selection.tab === "competition" ? `<label class="field wide"><span>情报证据编号</span><input name="evidence" maxlength="250" value="${esc(data.competition.evidence)}" placeholder="价牌、公开活动页或授权询价记录编号"></label>` : ""}
-    </div><div class="form-footer"><p>${tabName}${["risk", "competition"].includes(selection.tab) ? " · 评分 1 为低、5 为高" : ""}</p><button class="button primary" type="submit">保存填报</button></div></form>
+    ${monthlyForm(selection.tab, data)}
     </section>`;
+}
+
+function monthlyForm(group, data, submitLabel = "保存填报") {
+  const [tabName, fields] = fieldGroups[group];
+  return `<form id="monthly-form" data-group="${group}"><div class="form-grid">${fieldsHTML(fields, data[group])}
+    ${group === "competition" ? `<label class="field wide"><span>情报证据编号</span><input name="evidence" maxlength="250" value="${esc(data.competition.evidence)}" placeholder="价牌、公开活动页或授权询价记录编号"></label>` : ""}
+    </div><div class="form-footer"><p>${tabName}${["risk", "competition"].includes(group) ? " · 评分 1 为低、5 为高" : ""}</p><button class="button primary" type="submit">${submitLabel}</button></div></form>`;
 }
 
 function dataPage() {
@@ -475,7 +475,7 @@ function taskModal(existing, preset = {}) {
   if (!state.stores.length) { notify("请先添加门店。"); location.hash = "data"; return; }
   const task = existing ?? {
     source: preset.source, title: preset.title ?? "", store: preset.store ?? currentStore()?.id ?? state.stores[0].id, month: selection.month,
-    owner: "", due: liveMonth() + "-28", metric: "", result: "", status: statuses[0]
+    owner: "", due: liveMonth() + "-28", metric: preset.metric ?? "", result: "", status: statuses[0]
   };
   modal(existing ? "更新行动" : "新建行动", `<div class="form-grid dialog-grid">
     <label class="field wide">行动名称<input name="title" maxlength="100" value="${esc(task.title)}" required></label>
@@ -530,7 +530,7 @@ document.addEventListener("change", async event => {
       if (file.size > 10 * 1024 * 1024) throw new Error("备份超过 10 MB。");
       const restored = validateWorkspace(JSON.parse(await file.text()));
       modal("恢复工作区备份", `<p>将覆盖${restored.mode === "live" ? "正式" : "演示"}工作区，恢复 ${restored.stores.length} 家门店、${restored.records.length} 份月报和 ${restored.tasks.length} 条行动。</p>`, "覆盖并恢复", () => {
-        if (!commit(restored, "工作区已恢复。")) return false;
+        if (!commit(restored, "工作区已恢复。", true)) return false;
         selection = { ...selection, store: "all", month: initialMonth() };
         render();
         return true;
@@ -554,11 +554,20 @@ document.addEventListener("click", event => {
   const button = event.target.closest("button");
   if (!button) return;
   const { go, store, series, tab, task, editTask, editStore, mode, export: format } = button.dataset;
+  if (button.dataset.modelStep || button.dataset.modelGroup) {
+    if (button.dataset.modelStep) selection.modelStep = button.dataset.modelStep;
+    if (button.dataset.modelGroup) selection.modelGroup = button.dataset.modelGroup;
+    render();
+    const key = button.dataset.modelGroup ? "model-group" : "model-step";
+    const value = button.dataset.modelGroup || selection.modelStep;
+    $("#page").querySelector(`[data-${key}="${value}"]`).focus();
+    return;
+  }
   if (go) location.hash = go;
   if (store) { selection.store = store; render(); }
   if (series) { selection.series = series; render(); $("#page").querySelector('[data-series="' + series + '"]').focus(); }
   if (tab) { selection.tab = tab; render(); $("#page").querySelector('[data-tab="' + tab + '"]').focus(); }
-  if (task) taskModal(undefined, { source: task, title: button.dataset.title, store: button.dataset.targetStore });
+  if (task) taskModal(undefined, { source: task, metric: button.dataset.metric, title: button.dataset.title, store: button.dataset.targetStore });
   if (editTask) taskModal(state.tasks.find(item => item.id === editTask));
   if (editStore !== undefined) storeModal(editStore);
   if (mode && mode !== state.mode && commit(load(mode), mode === "demo" ? "已切换至演示工作区。" : "已切换至正式工作区。")) {
@@ -573,7 +582,7 @@ document.addEventListener("submit", event => {
   if (event.target.id !== "monthly-form") return;
   event.preventDefault();
   const entries = new FormData(event.target);
-  const group = selection.tab;
+  const group = event.target.dataset.group;
   const data = Object.fromEntries(fieldGroups[group][1].map(([key]) => [key, +entries.get(key)]));
   if (group === "competition") data.evidence = entries.get("evidence").trim();
   try {
@@ -583,7 +592,15 @@ document.addEventListener("submit", event => {
     const next = { ...row, [group]: data };
     if (row.included) next.included = [...new Set([...row.included, group])];
     const records = existing ? state.records.map(record => record === row ? next : record) : [...state.records, next];
-    commit({ ...state, records }, "月度填报已保存。");
+    const model = models[activePage()];
+    const missing = model?.required.find(key => !hasGroup(next, key));
+    const message = missing ? `已保存，请继续录入${fieldGroups[missing][0]}。` : "月度填报已保存。";
+    if (commit({ ...state, records }, message) && model) {
+      selection.modelGroup = missing;
+      selection.modelStep = missing ? "input" : "result";
+      render();
+      window.scrollTo(0, 0);
+    }
   } catch (error) {
     notify(error.message);
   }
@@ -592,10 +609,12 @@ $("#dialog").addEventListener("close", () => {
   if (dialogReturnFocus?.isConnected) dialogReturnFocus.focus();
 });
 window.addEventListener("hashchange", () => {
+  selection.modelStep = "input";
+  selection.modelGroup = null;
   if (activePage() === "input") selection.tab = "actual";
   render();
   window.scrollTo(0, 0);
 });
 state = load(selectedMode);
-selection = { store: "all", month: initialMonth(), series: "sales", tab: "actual", actionFilter: "all", scenario: 0 };
+selection = { modelStep: "input", modelGroup: null, store: "all", month: initialMonth(), series: "sales", tab: "actual", actionFilter: "all", scenario: 0 };
 render();

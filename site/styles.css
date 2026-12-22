@@ -243,3 +243,73 @@ dialog form > .field + .field { margin-top: 12px; }
 @media (prefers-reduced-motion: reduce) {
   *,*::before,*::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
 }
+
+/* Model catalogue and shared calculation steps */
+.toolkit-hero { min-height: 185px; padding-block: 27px; }
+.toolkit-hero h1 { margin: 0; font-size: clamp(32px, 3.7vw, 50px); }
+.toolkit-hero p { max-width: 390px; line-height: 1.7; margin-top: 13px; }
+.tool-grid,.formula-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--gap); }
+.tool-card {
+  display: grid;
+  padding: 22px 26px 18px;
+  --tint: #eaf3ff;
+  --accent: #1263bd;
+  transition: box-shadow .24s, transform .24s;
+}
+.tool-gold { --tint: #fdf3df; --accent: #885411; }
+.tool-risk { --tint: #e5f6ef; --accent: #147358; }
+.tool-competition { --tint: #f0ecfe; --accent: #6244b3; }
+.tool-card:hover,.tool-card:focus-visible { transform: translateY(-3px); box-shadow: 0 12px 28px #1d263410; }
+.tool-card-top,.tool-card-bottom,.model-result-context,.model-action-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.tool-icon,.tool-open,.model-steps span { display: inline-grid; place-items: center; border-radius: 50%; flex: none; }
+.tool-icon { color: var(--accent); background: var(--tint); border-radius: 14px; width: 44px; height: 44px; }
+.tool-icon svg { width: 24px; height: 24px; }
+.tool-code { font: 600 13px/1.3 ui-monospace,Consolas,monospace; color: var(--accent); letter-spacing: .04em; }
+.tool-card h2 { margin: 14px 0 3px; font-size: 24px; letter-spacing: -.04em; }
+.tool-card p { font-size: 15px; color: #42424b; }
+.tool-outputs,.tool-card-bottom,.model-result-context p,.model-action-card p,.model-action-card small,.formula-entry p { color: var(--muted); font-size: 13px; line-height: 1.7; }
+.tool-outputs { margin-top: 5px; }
+.tool-card-bottom { border-top: 1px solid var(--stroke); margin-top: 17px; padding-top: 12px; }
+.tool-open { height: 31px; width: 31px; color: var(--accent); background: var(--tint); transition: background .2s,color .2s; }
+.tool-card:hover .tool-open { color: #fff; background: var(--accent); }
+.model-steps,.model-input-groups { display: flex; gap: 7px; }
+.model-steps { background: #e9e9ef; border-radius: 16px; padding: 4px; }
+.model-steps button,.model-input-choice {
+  flex: 1; border: 0; background: transparent; color: #55555f; border-radius: 12px; min-height: 44px;
+  display: flex; align-items: center; justify-content: center; gap: 9px; font-weight: 620;
+  transition: background .2s, color .2s;
+}
+.model-steps span { width: 22px; height: 22px; background: #fff9; font-size: 12px; }
+.model-steps button:hover { background: #ffffff77; }
+.model-steps [aria-current] { background: #fff; color: var(--blue); box-shadow: 0 2px 5px #2123360c; }
+.model-steps [aria-current] span { color: #fff; background: var(--blue-fill); }
+.model-input-groups { flex-wrap: wrap; }
+.model-input-choice { background: var(--soft); border: 1px solid transparent; padding: 10px; flex-wrap: wrap; }
+.model-input-choice small { font-size: 11px; font-weight: 500; }
+.model-input-choice[aria-pressed="true"] { background: #edf5ff; border-color: #bbd8f9; color: #095fab; }
+.model-result-context { flex-wrap: wrap; }
+.formula-entry,.model-action-card { padding: 18px; border-radius: 15px; background: #f6f7fa; }
+.formula-entry h3,.model-action-card h3 { font-size: 16px; }
+.formula-entry .formula-equation { font-weight: 680; font-size: 15px; color: #114e85; margin: 10px 0; }
+.model-action-card { flex-wrap: wrap; }
+.model-action-card p { margin: 7px 0; }
+.model-action-card small { font-size: 12px; }
+@media (max-width: 720px) {
+  .toolkit-hero { min-height: 152px; }
+  .toolkit-hero h1 { font-size: clamp(22px,6vw,34px); }
+  .toolkit-hero p { margin-top: 8px; max-width: 205px; }
+  .toolkit-hero::before { background-position: 58% center, 64% center; background-size: cover,auto 96%; }
+  .tool-card { padding: 17px; }
+  .tool-card h2 { font-size: 21px; margin-top: 10px; }
+  .tool-card p { font-size: 14px; }
+  .tool-grid,.formula-grid { grid-template-columns: minmax(0,1fr); }
+  .model-steps { gap: 2px; }
+  .model-steps button { font-size: 12px; padding: 4px 2px; gap: 4px; }
+  .model-steps span { display: none; }
+  .model-input-choice { font-size: 12px; flex-direction: column; gap: 3px; padding: 8px 4px; }
+}
