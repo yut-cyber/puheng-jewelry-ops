@@ -1,0 +1,19 @@
+.login-panel { max-width: 456px; margin: 17px auto 0; }
+.login-panel form,.admin-panel form { display: grid; gap: 12px; }
+.login-panel label,.admin-panel label,.reason { display: grid; gap: 5px; font-size: 12px; font-weight: 630; }
+.login-panel input,.admin-panel input,.admin-panel select,.reason input {
+  min-width: 0; width: 100%; min-height: 39px; padding: 7px 10px; background: #fff;
+  border: 1px solid #d9d9e0; border-radius: 10px;
+}
+.login-panel .button { justify-self: start; }
+.admin-panel { margin-bottom: 15px; }
+.admin-panel form { grid-template-columns: 1.5fr 1fr 1fr 1fr auto; align-items: end; }
+.reason { margin-bottom: 12px; }
+.filters .button { height: 38px; }
+#message { margin-top: 12px; }
+@media (max-width: 720px) {
+  .admin-panel form { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .filters { align-items: end; }
+  .filters label { flex-basis: 100%; }
+  .filters select { width: 100%; }
+}

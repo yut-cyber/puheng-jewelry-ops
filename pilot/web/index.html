@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f5f5f7">
+  <meta name="robots" content="noindex,nofollow">
+  <title>璞衡 · 多人月结试点</title>
+  <link rel="stylesheet" href="./styles/demo.css">
+  <link rel="stylesheet" href="./styles/pilot.css">
+  <script defer src="./pilot.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="top-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span><strong>璞衡</strong><span class="brand-divider"></span><span>多人月结试点</span></div>
+      <a class="back" href="https://yut-cyber.github.io/puheng-jewelry-ops/v2-demo/">打开公开演示 <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+  <main class="layout">
+    <section class="hero" aria-labelledby="page-title">
+      <div class="hero-copy">
+        <span class="eyebrow"><span aria-hidden="true"></span>璞衡珠宝 · 客户体验</span>
+        <h1 id="page-title">多人月结工作台</h1>
+        <p>登录体验门店填报、财务审核和月结锁账。试点使用虚构门店和测试金额。</p>
+      </div>
+    </section>
+    <p id="message" class="feedback" role="status" aria-live="polite"></p>
+    <section id="login-panel" class="card panel login-panel" aria-labelledby="login-title">
+      <div class="panel-heading"><div><h3 id="login-title">试点账号登录</h3><p>使用已获分配的邮箱和密码</p></div></div>
+      <form id="login">
+        <label>邮箱<input type="email" name="email" autocomplete="username" required></label>
+        <label>密码<input type="password" name="password" autocomplete="current-password" required></label>
+        <button type="submit" class="button primary">登录</button>
+      </form>
+    </section>
+    <section id="workspace" hidden>
+      <div class="workspace-header">
+        <div><h2>月度工作台</h2><p id="identity"></p></div>
+        <div class="filters"><label>门店及月份<select id="report-choice"></select></label><button id="reload" type="button" class="button">载入最新数据</button><button id="logout" type="button" class="button">退出登录</button></div>
+      </div>
+      <section id="admin-panel" class="card panel admin-panel" hidden>
+        <div class="panel-heading"><div><h3>分配试点权限</h3><p>为已经开通并确认邮箱的账号分配角色。</p></div></div>
+        <form id="assign">
+          <label>邮箱<input type="email" name="email" required></label>
+          <label>显示名<input name="name" maxlength="60" required></label>
+          <label>角色<select name="role"><option value="viewer">客户只读</option><option value="manager">店长</option><option value="finance">区域财务</option></select></label>
+          <label id="assign-store">门店<select name="store"></select></label>
+          <button type="submit" class="button primary">保存权限</button>
+        </form>
+      </section>
+      <div id="report-section" hidden>
+        <ol id="flow" class="flow card" aria-label="月结进度"></ol>
+        <div class="panels">
+          <section class="card panel" aria-labelledby="report-title">
+            <div class="panel-heading"><div><h3 id="report-title">经营月报</h3><p id="report-meta"></p></div><span id="report-status" class="badge"></span></div>
+            <form id="report-form">
+              <fieldset id="report-fields">
+                <legend class="sr-only">月报金额，单位元</legend>
+                <div class="numbers">
+                  <label>销售额<span class="number-field"><span aria-hidden="true">¥</span><input name="sales" inputmode="decimal" maxlength="14" required></span></label>
+                  <label>销售成本<span class="number-field"><span aria-hidden="true">¥</span><input name="cost" inputmode="decimal" maxlength="14" required></span></label>
+                  <label>经营费用<span class="number-field"><span aria-hidden="true">¥</span><input name="expense" inputmode="decimal" maxlength="14" required></span></label>
+                </div>
+              </fieldset>
+              <div class="result">
+                <div><span>经营利润</span><output id="profit"></output></div>
+                <div><span>相比目标</span><output id="gap"></output></div>
+              </div>
+              <label id="reason-label" class="reason" hidden>退回或更正原因<input name="reason" maxlength="200"></label>
+              <div id="report-actions" class="button-row"></div>
+              <p id="report-feedback" class="feedback" role="status"></p>
+            </form>
+          </section>
+          <section class="card panel" aria-labelledby="audit-title">
+            <div class="panel-heading"><div><h3 id="audit-title">变更记录</h3><p>从最新到最早</p></div></div>
+            <ol id="audit" class="audit"></ol>
+          </section>
+          <section class="card panel" aria-labelledby="snapshots-title">
+            <div class="panel-heading"><div><h3 id="snapshots-title">锁账快照</h3><p>归档时的金额、公式版本与审核人</p></div></div>
+            <div id="snapshots"></div>
+          </section>
+        </div>
+      </div>
+    </section>
+  </main>
+  <noscript>请启用 JavaScript 登录试点。</noscript>
+</body>
+</html>
