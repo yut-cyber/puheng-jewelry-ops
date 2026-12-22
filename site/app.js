@@ -30,7 +30,7 @@ const icons = {
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
 const nav = [
   ["toolkit", "模型工具箱"], ...Object.entries(models).map(([key, model]) => [key, model.name]),
-  ["overview", "经营总览"], ["actions", "行动跟踪"], ["input", "月度填报"], ["data", "数据管理"]
+  ["overview", "月度指标"], ["actions", "行动台账"], ["input", "数据录入"], ["data", "门店与备份"]
 ];
 const sections = Object.fromEntries(nav);
 const storeKey = "puheng-workspace-v1-";
@@ -111,8 +111,11 @@ function render() {
   if (selection.store !== "all" && !currentStore()) selection.store = "all";
   chartObserver?.disconnect();
   const view = activePage();
-  $("#navigation").innerHTML = nav.map(([key, label]) => `<a href="#${key}" ${key === view ? 'aria-current="page"' : ""} ${key === "overview" ? 'class="nav-break"' : ""}>${icon(key)}<span>${label}</span></a>`).join("");
-  $("#location").textContent = sections[view];
+  const mainView = Object.hasOwn(models, view) ? "toolkit" : view;
+  $("#navigation").innerHTML = nav.filter(([key]) => !Object.hasOwn(models, key))
+    .map(([key, label]) => `<a href="#${key}" ${key === mainView ? 'aria-current="page"' : ""}>${label}</a>`).join("");
+  $("#location").textContent = "测算范围";
+  document.title = (view === "toolkit" ? "" : sections[view] + " · ") + "黄金珠宝经营模型工具箱";
   $("#mode").innerHTML = `<i></i> ${state.mode === "demo" ? "演示工作区" : "正式工作区"}`;
   $("#store-filter").innerHTML = `<select id="store" aria-label="门店"><option value="all">全部门店</option>${state.stores.map(store => `<option value="${esc(store.id)}">${esc(store.name)}</option>`).join("")}</select>`;
   $("#store").value = selection.store;
@@ -135,7 +138,7 @@ function riskRows(records) {
 function overview() {
   const rows = recordsFor();
   const mon = selection.month.replace("-", " 年 ") + " 月";
-  const hero = `<section class="hero"><div class="hero-content"><span class="hero-period"><span></span>${mon}经营月报</span><h1>经营总览</h1><p>${esc(currentStore()?.name ?? "全部门店")} · ${rows.length} 家门店已填报</p>${pill("input", "月度填报 " + icon("arrow"), "primary")}</div></section>`;
+  const hero = headline("月度经营指标", mon + " · " + esc(currentStore()?.name ?? "全部门店") + " · 已填报 " + rows.length + " 家", pill("input", "填报数据"));
   if (!rows.length) return hero + empty();
   const report = aggregate(rows, "actual");
   const previous = recordsFor(previousMonth(selection.month)).filter(row => rows.some(current => current.store === row.store));
@@ -357,7 +360,7 @@ function taskTable(tasks) {
 function actionsPage() {
   const all = filteredTasks();
   const rows = all.filter(task => selection.actionFilter === "all" || task.status === selection.actionFilter);
-  return headline("行动跟踪", "负责人、目标口径、截止时间与效果回填", '<button class="button primary" type="button" data-task="经营复盘">' + icon("plus") + "新建行动</button>") +
+  return headline("行动台账", "负责人、目标口径、截止时间与效果回填", '<button class="button primary" type="button" data-task="经营复盘">' + icon("plus") + "新建行动</button>") +
     `<div class="kpis">${statuses.map((status, index) => kpi(status, all.filter(task => task.status === status).length, ["等待负责人执行", "进行中的行动", "等待填写效果", "已回填并验证"][index])).join("")}</div>` +
     part("月度行动清单", "", `<label class="inline-filter">状态 <select id="action-filter"><option value="all">全部状态</option>${statuses.map(status => `<option ${selection.actionFilter === status ? "selected" : ""}>${status}</option>`).join("")}</select></label>
       ${rows.length ? taskTable(rows) : '<p class="notice">当前筛选下没有行动。</p>'}`);
@@ -372,8 +375,8 @@ function fieldsHTML(fields, data) {
     `<label class="field"><span>${label}</span><span class="input-unit"><input name="${key}" type="number" min="${min}" max="${max}" step="${step}" value="${data[key]}" required><span>${unit}</span></span></label>`).join("");
 }
 function inputPage() {
-  const heading = headline("月度填报", "同一门店与月份的数据会联动至各经营模型");
-  if (!state.stores.length) return heading + empty("尚未添加门店", "在数据管理中添加第一家门店。", "data", "添加门店");
+  const heading = headline("数据录入", "同一门店与月份的数据会联动至各经营模型");
+  if (!state.stores.length) return heading + empty("尚未添加门店", "在门店与备份中添加第一家门店。", "data", "添加门店");
   if (!currentStore()) return heading + focusStore("选择要填报实际、目标与专项指标的门店。");
   const saved = state.records.find(row => row.store === selection.store && row.month === selection.month);
   const data = saved ?? emptyRecord();
@@ -392,7 +395,7 @@ function monthlyForm(group, data, submitLabel = "保存填报") {
 }
 
 function dataPage() {
-  return headline("数据管理", "门店档案、工作区切换与备份恢复") +
+  return headline("门店与备份", "门店档案、工作区切换与备份恢复") +
     `<div class="split-grid">${part("工作区", state.mode === "demo" ? "当前使用虚构演示数据，可切换到空白的正式工作区。" : "当前使用正式工作区，数据保存在此浏览器中。", `<div class="button-row"><button class="button ${state.mode === "demo" ? "primary" : ""}" type="button" data-mode="live">正式工作区</button><button class="button" type="button" data-mode="demo">演示工作区</button></div>`)}
     ${part("备份与导出", "JSON 备份包含门店、填报和行动。恢复备份会覆盖对应工作区。", `<div class="button-row"><button class="button" type="button" data-export="json">下载 JSON 备份</button><button class="button" type="button" data-export="csv">导出本月 CSV</button><button class="button" type="button" id="import-button">恢复备份</button><input id="import-file" type="file" accept=".json,application/json" hidden></div>`)}</div>` +
     part("门店档案", "店型用于风险投资回报基准。", (state.stores.length ? table(["门店", "店型", "录入月份", "操作"], state.stores.map(store => [esc(store.name), esc(store.type), state.records.filter(row => row.store === store.id && ready(row, "actual")).length, `<button class="text-button" type="button" data-edit-store="${esc(store.id)}">编辑</button>`])) : '<p class="notice">正式工作区可从添加第一家门店开始。</p>') + '<button class="button primary" type="button" data-edit-store="">添加门店</button>') +
@@ -517,7 +520,7 @@ function exportCsv() {
   const data = [["门店", "月份", ...retailFields.map(([, label]) => label), "经营利润"], ...rows.map(row => [
     storeName(row.store), row.month, ...retailFields.map(([key]) => row.actual[key]), retail(row.actual).profit
   ])].map(row => row.map(csvCell).join(",")).join("\r\n");
-  download("puheng-" + selection.month + ".csv", "\ufeff" + data, "text/csv;charset=utf-8");
+  download("黄金珠宝经营模型-" + selection.month + ".csv", "\ufeff" + data, "text/csv;charset=utf-8");
 }
 document.addEventListener("change", async event => {
   const input = event.target;
@@ -574,7 +577,7 @@ document.addEventListener("click", event => {
     selection = { ...selection, store: "all", month: initialMonth() };
     render();
   }
-  if (format === "json") download("puheng-" + state.mode + "-backup.json", JSON.stringify(state, null, 2), "application/json");
+  if (format === "json") download("黄金珠宝经营模型-" + state.mode + "-backup.json", JSON.stringify(state, null, 2), "application/json");
   if (format === "csv") exportCsv();
   if (button.id === "import-button") $("#import-file").click();
 });

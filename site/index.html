@@ -4,30 +4,30 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#f6f6f8">
-  <title>璞衡 · 珠宝经营系统</title>
+  <title>黄金珠宝经营模型工具箱</title>
   <link rel="stylesheet" href="./styles.css">
   <script defer src="./models.js"></script>
   <script defer src="./toolkit.js"></script>
   <script defer src="./app.js"></script>
 </head>
 <body>
-  <header class="topbar">
-    <a class="brand" href="#toolkit"><span class="brand-mark" aria-hidden="true"></span><span>璞衡<span class="brand-divider"></span><small>珠宝经营系统</small></span></a>
-    <div class="top-actions"><span id="mode" class="mode"><i></i> 演示工作区</span><button class="avatar" type="button" data-go="data" aria-label="数据工作区">管</button></div>
+  <header class="mast">
+    <div class="rail">
+      <a href="#toolkit" class="identity"><span aria-hidden="true"></span>黄金珠宝经营模型工具箱</a>
+      <nav id="navigation" aria-label="主要工具"></nav>
+      <button id="mode" type="button" data-go="data"></button>
+    </div>
   </header>
-  <div class="layout">
-    <aside class="sidebar">
-      <nav id="navigation" aria-label="工作台"></nav>
-      <div class="sidebar-foot"><span class="status-dot"></span><span>本地工作区</span></div>
-    </aside>
-    <main id="workspace">
-      <section class="toolbar" aria-label="筛选条件">
-        <div class="breadcrumbs">管理工作台 <span aria-hidden="true">/</span> <strong id="location">模型工具箱</strong></div>
-        <div class="filters"><label class="select-wrap" id="store-filter"></label><label class="select-wrap" title="经营月份"><input id="month" type="month" aria-label="经营月份" required></label></div>
-      </section>
-      <div id="page"></div>
-    </main>
-  </div>
+  <main id="workspace">
+    <section class="toolbar" aria-label="测算范围">
+      <strong id="location"></strong>
+      <div class="filters">
+        <label id="store-filter"></label>
+        <label><input id="month" type="month" aria-label="经营月份" required></label>
+      </div>
+    </section>
+    <div id="page"></div>
+  </main>
   <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
   <div id="toast" role="status" aria-live="polite"></div>
   <noscript>此工作台需要启用 JavaScript。</noscript>
