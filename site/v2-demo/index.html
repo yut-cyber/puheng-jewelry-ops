@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f5f5f7">
+  <title>璞衡 · 门店月结演示</title>
+  <link rel="stylesheet" href="./demo.css">
+  <script defer src="./demo.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="top-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span><strong>璞衡</strong><span class="brand-divider"></span><span>月结演示</span></div>
+      <a class="back" href="../">打开经营系统 <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+  <main class="layout">
+    <section class="hero" aria-labelledby="page-title">
+      <div class="hero-copy">
+        <span class="eyebrow"><span aria-hidden="true"></span>2026 年 11 月 · V2 演示</span>
+        <h1 id="page-title">门店月结演示</h1>
+        <p>用虚构数据体验门店填报、财务审核和月结锁账。刷新页面即可恢复初始状态。</p>
+        <a href="#workspace" class="button primary">开始体验 <span aria-hidden="true">↓</span></a>
+      </div>
+    </section>
+    <section id="workspace" aria-label="演示工作台">
+      <div class="workspace-header">
+        <div>
+          <h2>月度工作台</h2>
+          <p id="role-description"></p>
+        </div>
+        <div class="filters">
+          <label>操作身份<select id="role" aria-describedby="role-description"></select></label>
+          <label>门店<select id="store"></select></label>
+        </div>
+      </div>
+
+      <ol id="flow" class="flow card" aria-label="月结进度"></ol>
+
+      <div class="panels">
+        <section class="card panel report-panel" aria-labelledby="report-title">
+          <div class="panel-heading">
+            <div><h3 id="report-title">经营月报</h3><p id="report-meta"></p></div>
+            <span id="report-status" class="badge"></span>
+          </div>
+          <form id="report-form">
+            <fieldset id="report-fields">
+              <legend class="sr-only">月报金额，单位元</legend>
+              <div class="numbers">
+                <label>销售额 <span class="number-field"><span aria-hidden="true">¥</span><input id="sales" name="sales" inputmode="decimal" maxlength="14" required></span></label>
+                <label>销售成本 <span class="number-field"><span aria-hidden="true">¥</span><input id="cost" name="cost" inputmode="decimal" maxlength="14" required></span></label>
+                <label>经营费用 <span class="number-field"><span aria-hidden="true">¥</span><input id="expense" name="expense" inputmode="decimal" maxlength="14" required></span></label>
+              </div>
+            </fieldset>
+            <div class="result">
+              <div><span>经营利润</span><output id="profit" form="report-form" for="sales cost expense"></output></div>
+              <div><span>相比目标</span><output id="gap" form="report-form"></output></div>
+            </div>
+            <div id="report-actions" class="button-row"></div>
+            <p class="feedback" id="feedback" role="status" aria-live="polite"></p>
+          </form>
+        </section>
+
+        <section class="card panel audit-panel" aria-labelledby="audit-title">
+          <div class="panel-heading"><div><h3 id="audit-title">变更记录</h3><p>当前门店 · 从最新到最早</p></div></div>
+          <ol id="audit" class="audit"></ol>
+        </section>
+
+        <section class="card panel" aria-labelledby="conflict-title">
+          <div class="panel-heading"><div><h3 id="conflict-title">并发保存演练</h3><p>模拟另一位同店人员先保存，验证旧页面提交会收到冲突提示。</p></div></div>
+          <div class="revisions">
+            <div><span>你打开的版本</span><strong id="editor-revision"></strong></div>
+            <div><span>工作台记录的版本</span><strong id="current-revision"></strong></div>
+          </div>
+          <div class="button-row">
+            <button class="button" type="button" data-action="simulate">模拟并发保存</button>
+            <button class="button" type="button" data-action="refresh" hidden>载入最新数据</button>
+          </div>
+          <p class="hint" id="conflict-hint"></p>
+        </section>
+
+        <section class="card panel" aria-labelledby="snapshots-title">
+          <div class="panel-heading"><div><h3 id="snapshots-title">锁账快照</h3><p>保留每次锁账时的金额、计算口径与审核人。</p></div></div>
+          <div id="snapshots"></div>
+        </section>
+      </div>
+    </section>
+    <footer><span>页面内模拟 · 所有身份、记录与权限行为均为演示</span><button class="text-button" type="button" data-action="reset">重置演示</button></footer>
+  </main>
+  <noscript>请启用 JavaScript 体验月结演示。</noscript>
+</body>
+</html>
