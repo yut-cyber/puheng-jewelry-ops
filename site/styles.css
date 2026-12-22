@@ -77,7 +77,7 @@ select,input:not([type="range"],[type="file"]),textarea { border: 1px solid #ddd
 }
 .hero::before {
   position: absolute; z-index: -1; inset: 0 0 0 auto; width: 73%;
-  content: ""; background: linear-gradient(90deg,#fbf3e8,transparent 28%), url("./assets/gold-ring.webp") 70% 54% / cover no-repeat;
+  content: ""; background: linear-gradient(90deg,#fbf3e8 20%,transparent 57%), url("./assets/gold-ring.webp") right 54% / auto 125% no-repeat;
 }
 .hero-content { max-width: 60%; }
 .hero-period { color: #705a37; font-size: 12px; font-weight: 680; display: inline-flex; align-items: center; gap: 8px; }

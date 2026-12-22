@@ -21,7 +21,9 @@
 
 ## GitHub Pages
 
-私有仓库项目建议命名为 `puheng-jewelry-ops`。在仓库 Settings → Pages 中选择 GitHub Actions，并确认网站所需的可见性，再运行 `Publish to GitHub Pages`。工作流由手动触发，部署范围为 `site/`。
+当前以公开仓库发布。[打开线上工作台](https://yut-cyber.github.io/puheng-jewelry-ops/)。
+
+仓库 Settings → Pages 使用 GitHub Actions。向 `main` 推送 `site/` 或发布工作流的变更将触发自动部署，也可手动运行 `Publish to GitHub Pages`。部署范围为 `site/`。
 
 私有仓库支持 Pages 的范围取决于 GitHub 套餐。限制 Pages 访问权限需要 GitHub Enterprise Cloud 组织。公开 Pages 适合展示演示站点，私有仓库本身不会限制网站访客。仓库与部署产物应只包含应用和虚构演示数据，正式填报、原始资料和浏览器备份应留在指定的数据工作区。 [GitHub Pages 发布来源](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) · [私有发布访问控制](https://docs.github.com/en/enterprise-cloud@latest/pages/getting-started-with-github-pages/about-privately-published-github-pages-sites)
 

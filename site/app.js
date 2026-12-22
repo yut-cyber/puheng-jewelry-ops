@@ -134,7 +134,9 @@ function overview() {
   const current = aggregate(comparable, "actual");
   const change = (key, points = false) => {
     if (!previous.length || !Number.isFinite(prev[key]) || !Number.isFinite(current[key]) || (!points && prev[key] <= 0)) return '<span class="muted">环比待比较</span>';
-    const delta = points ? (current[key] - prev[key]) * 100 : current[key] / prev[key] - 1;
+    const relative = points ? current[key] - prev[key] : current[key] / prev[key] - 1;
+    const delta = Math.round(relative * 1000) / (points ? 10 : 1000);
+    if (delta === 0) return '<span class="muted">同店环比持平</span>';
     return `<span class="${delta >= 0 ? "positive" : "negative"}">${signed(delta, points ? value => fmt(value) + " 个百分点" : pct)}</span><span class="muted">${selection.store === "all" ? "同店环比" : "环比"}</span>`;
   };
   const risks = riskRows(rows.filter(row => ready(row, "gold", "risk")));
