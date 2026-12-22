@@ -1,0 +1,6 @@
+*-backup.json
+puheng-*.csv
+.env
+.env.*
+.DS_Store
+Thumbs.db
