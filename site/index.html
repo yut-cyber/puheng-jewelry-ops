@@ -3,19 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#f6f6f8">
+  <meta name="theme-color" content="#19263f">
   <title>珠宝经营管理</title>
   <link rel="stylesheet" href="./styles.css">
   <script defer src="./models.js"></script>
   <script defer src="./toolkit.js"></script>
   <script defer src="./insights.js"></script>
   <script defer src="./management.js"></script>
+  <script defer src="./board.js"></script>
   <script defer src="./app.js"></script>
 </head>
 <body>
   <header class="mast" id="sidebar">
     <div class="rail">
-      <a href="#overview" class="identity"><span aria-hidden="true"></span>珠宝经营管理</a>
+      <a href="#overview" class="identity"><svg class="gem" aria-hidden="true" viewBox="0 0 36 40" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M18 1 35 12 32 29 18 39 4 29 1 12Z M18 1 7 18 18 39 29 18Z M1 12 18 26 35 12 M4 29 18 9 32 29"/></svg><b>珠宝经营<small>RETAIL INTELLIGENCE</small></b></a>
       <button class="nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="navigation">菜单 ☰</button>
       <nav id="navigation" aria-label="主要工具"></nav>
       <button id="mode" type="button" data-go="data"></button>
@@ -23,11 +24,13 @@
   </header>
   <main id="workspace">
     <div id="trial-bar" hidden></div>
+    <div id="board-top" hidden></div>
     <section class="toolbar" aria-label="测算范围">
-      <strong id="location"></strong>
+      <div id="location"></div>
       <div class="filters">
         <label id="store-filter"></label>
         <label><input id="month" type="month" aria-label="经营月份" required></label>
+        <button type="button" class="button primary" id="board-print" hidden>导出月报</button>
       </div>
     </section>
     <div id="page"></div>

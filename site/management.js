@@ -16,14 +16,18 @@ function companySummary(rows, a, risks, pending) {
     ["competition","A级竞争威胁",rivals.length?threats.length+" 家":"—",rivals.length+" 家有竞品数据"],
     ["actions","待跟进",pending.length+" 项","查看行动台账"]
   ];
-  const stores = rows.map(row=>({...row,a:retail(row.actual)})).sort((x,y)=>y.a.profit-x.a.profit);
   return `<div class="company-links">${links.map(([key,title,value,detail])=>`<a class="card" href="#${key}"><span>${title} ${icon("arrow")}</span><b>${value}</b><small>${detail}</small></a>`).join("")}</div>` +
     part("公司损益与门店贡献",`毛利额 ${compact(a.gross)}　·　费用 ${compact(a.expenses)}　·　利润率 ${pct(a.profitRate)}　·　点击门店查看零售经营`,
-      table(["门店","销售额","毛利额","费用","经营利润","利润率","目标差额"],stores.map(r=>[
+      storeResults(rows));
+}
+
+function storeResults(rows) {
+  const stores = rows.map(row=>({...row,a:retail(row.actual)})).sort((x,y)=>y.a.profit-x.a.profit);
+  return table(["门店","销售额","毛利额","费用","经营利润","利润率","目标差额"],stores.map(r=>[
         `<button type="button" class="text-button" data-drill="${esc(r.store)}">${esc(storeName(r.store))} ↗</button>`,
         money(r.a.sales),money(r.a.gross),money(r.a.expenses),money(r.a.profit),pct(r.a.profitRate),
         hasGroup(r,"target")?retailDelta(r.a.profit,retail(r.target).profit,money):"—"
-      ])));
+      ]));
 }
 
 function importPanel() {

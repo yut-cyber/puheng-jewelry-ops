@@ -1,7 +1,7 @@
 "use strict";
 
 const chartKeys = ["sales", "gross", "expenses", "profit"];
-const palette = ["#ad603e","#31816f","#9b782f","#496b96"];
+const palette = ["#4568c8","#31816f","#b58237","#7557b5"];
 let trendKey = "sales";
 
 function historyFor(rows) {

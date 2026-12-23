@@ -3,8 +3,8 @@
 const $ = selector => document.querySelector(selector);
 const nf = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
 const fmt = value => Number.isFinite(value) ? nf.format(value) : "—";
-const money = value => Number.isFinite(value) ? "¥" + fmt(value) : "—";
-const compact = value => Math.abs(value) >= 10000 ? "¥" + fmt(value / 10000) + "万" : money(value);
+const money = value => Number.isFinite(value) ? (value < 0 ? "−¥" : "¥") + fmt(Math.abs(value)) : "—";
+const compact = value => Math.abs(value) >= 10000 ? money(value / 10000) + "万" : money(value);
 const pct = value => Number.isFinite(value) ? fmt(value * 100) + "%" : "—";
 const signed = (value, formatter) => (value > 0 ? "+" : "") + formatter(value);
 const escapes = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -14,6 +14,11 @@ const statuses = ["待执行", "执行中", "待复盘", "已验证"];
 const monthValid = value => /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
 const statusClass = status => ({ "红色预警": "red", "橙色预警": "orange", "黄色关注": "amber", "待核实": "unknown", "运行平稳": "green" }[status]);
 const icons = {
+  stores:'<path d="M4 11v10h16V11M2 8l2-5h16l2 5a3.3 3.3 0 0 1-6.66 0 3.34 3.34 0 0 1-6.68 0A3.33 3.33 0 0 1 2 8M9 21v-6h6v6"/>',
+  wallet:'<path d="M3 7h18v13H3zM3 7l15-4v4m3 4h-6v5h6"/>',
+  pie:'<path d="M10 3a9 9 0 1 0 11 11H10zM14 3v7h7A8 8 0 0 0 14 3z"/>',
+  people:'<path d="M9 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8M2 21v-2a7 5 0 0 1 14 0v2M16 4q7 4 0 8m2 3q5 1 4 6"/>',
+  export:'<path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/>',
   toolkit: '<rect x="3" y="7" width="18" height="13" rx="3"/><path d="M8 7V4h8v3M3 12h18M12 11v3"/>',
   overview: '<rect x="3" y="3" width="7" height="7" rx="1.2"/><rect x="14" y="3" width="7" height="7" rx="1.2"/><rect x="3" y="14" width="7" height="7" rx="1.2"/><rect x="14" y="14" width="7" height="7" rx="1.2"/>',
   retail: '<path d="M4 4v16h16M8 15l4-5 4 2 4-5"/>',
@@ -30,7 +35,7 @@ const icons = {
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
 const nav = [
   ["overview","经营总览"], ...Object.entries(models).map(([key, model]) => [key, model.name]),
-  ["actions","行动台账"], ["input","数据录入"], ["data","数据管理"]
+  ["stores","门店分析"], ["actions","行动台账"], ["input","数据录入"], ["data","数据管理"]
 ];
 const sections = Object.fromEntries(nav);
 const storeKey = "puheng-workspace-v1-";
@@ -118,11 +123,16 @@ function render() {
   if (selection.store !== "all" && !currentStore()) selection.store = "all";
   chartObserver?.disconnect();
   const view = activePage();
-  if (view==="overview") selection.store="all";
+  if (view==="overview" || view==="stores") selection.store="all";
   $("#navigation").innerHTML = nav.map(([key,label]) =>
-    `${key==="retail"?"<small>经营分析</small>":key==="actions"?"<small>运营管理</small>":""}<a href="#${key}" ${key===view?'aria-current="page"':""}>${icon(key)}${label}</a>`).join("");
-  $("#location").textContent = view==="overview" ? "公司汇总 · 全部门店" : view==="data" ? "数据管理" : "当前范围";
-  $("#store-filter").hidden = view==="overview";
+    `${key==="retail"?"<small>经营分析</small>":key==="stores"?"<small>运营管理</small>":""}<a href="#${key}" ${key===view?'aria-current="page"':""}>${icon(key)}${label}</a>`).join("");
+  const home=view==="overview";
+  $("#board-top").hidden=!home;
+  $("#board-top").innerHTML=home?`<div>集团管理　›　<b>经营总览</b></div><div><span>●</span> ${recordsFor().length} / ${state.stores.length} 家门店已填报　<button type="button" class="text-button" id="board-help">ⓘ 指标口径</button></div>`:"";
+  $("#location").innerHTML=home?"<h1>集团门店总览</h1>":view==="data"?"数据管理":view==="stores"?"全部门店":"当前范围";
+  $("#board-print").hidden=!home;
+  $("#board-print").innerHTML=icon("export")+" 导出月报";
+  $("#store-filter").hidden=home || view==="stores";
   $("#trial-bar").hidden = !trial;
   $("#trial-bar").innerHTML = trial ? '模拟工作区 · 刷新后清除<button type="button" class="text-button" id="trial-simulate">利润模拟</button><button type="button" class="button" id="end-trial">退出模拟</button>' : "";
   document.title = sections[view] + " · 珠宝经营管理";
@@ -130,7 +140,7 @@ function render() {
   $("#store-filter").innerHTML = `<select id="store" aria-label="门店"><option value="all">全部门店</option>${state.stores.map(store => `<option value="${esc(store.id)}">${esc(store.name)}</option>`).join("")}</select>`;
   $("#store").value = selection.store;
   $("#month").value = selection.month;
-  const views = { overview, actions: actionsPage, input: inputPage, data: dataPage };
+  const views = { overview, stores:storeAnalysisPage, actions: actionsPage, input: inputPage, data: dataPage };
   const page = $("#page");
   page.innerHTML = Object.hasOwn(models, view) ? modelPage(view) : views[view]();
   page.classList.remove("enter");
@@ -147,31 +157,12 @@ function riskRows(records) {
 }
 function overview() {
   const rows = recordsFor();
-  const mon = selection.month.replace("-", " 年 ") + " 月";
-  const hero = headline("经营总览", mon + " · 全公司 · 已填报 " + rows.length + " / " + state.stores.length + " 家门店", pill("data", "批量导入"));
-  if (!rows.length) return hero + empty("本月尚无经营数据","选择已填报月份，或从数据管理导入门店月报。","data","进入数据管理");
-  const report = aggregate(rows, "actual");
-  const previous = recordsFor(previousMonth(selection.month)).filter(row => rows.some(current => current.store === row.store));
-  const comparable = rows.filter(row => previous.some(prior => prior.store === row.store));
-  const prev = aggregate(previous, "actual");
-  const current = aggregate(comparable, "actual");
-  const change = (key, points = false) => {
-    if (!previous.length || !Number.isFinite(prev[key]) || !Number.isFinite(current[key]) || (!points && prev[key] <= 0)) return '<span class="muted">环比待比较</span>';
-    const relative = points ? current[key] - prev[key] : current[key] / prev[key] - 1;
-    const delta = Math.round(relative * 1000) / (points ? 10 : 1000);
-    if (delta === 0) return '<span class="muted">同店环比持平</span>';
-    return `<span class="${delta >= 0 ? "positive" : "negative"}">${signed(delta, points ? value => fmt(value) + " 个百分点" : pct)}</span><span class="muted">${selection.store === "all" ? "同店环比" : "环比"}</span>`;
-  };
+  if (!rows.length) return empty("本月尚无经营数据","选择已填报月份，或从数据管理导入门店月报。","data","进入数据管理");
+  const report = retailSummary(rows);
   const risks = riskRows(rows.filter(row => ready(row, "gold", "risk")));
   const pending = filteredTasks().filter(task => task.status !== "已验证");
   const worst = risks[0];
-  return hero +
-    `<section class="kpis" aria-label="本月核心指标">
-      ${metricCard("sales","销售额", compact(report.sales), change("sales"))}
-      ${metricCard("profit","经营利润", compact(report.profit), change("profit"))}
-      ${metricCard("margin","综合毛利率", pct(report.margin), change("margin", true))}
-      ${metricCard("conversion","成交率", pct(report.conversion), change("conversion", true))}
-    </section>
+  return groupCards(rows,report) + storeBoard(rows,risks) + `
     ${companySummary(rows,report,risks,pending)}
     <div class="dashboard-grid">
       <section class="card pane trend-panel">
@@ -877,6 +868,19 @@ document.addEventListener("click", event => {
   const button = event.target.closest("button");
   if (!button) return;
   const { go, store, series, tab, task, editTask, editStore, mode, export: format } = button.dataset;
+  if (button.id==="board-print") { window.print(); return; }
+  if (button.id==="board-help") {
+    modal("经营总览指标口径",pairs([
+      ["公司汇总","仅计当月已填报实际数据的门店。"],
+      ["目标变化","实际 ÷ 目标 − 1。门店目标不齐时显示填报进度。"],
+      ["综合毛利率","全公司毛利额 ÷ 销售额。"],
+      ["门店达成率","实际 ÷ 目标。费用越低越好，非正目标不计算。"],
+      ["利润差额","实际经营利润减目标利润。"],
+      ["减利因素","依次替换进店量、成交率、件单价、连带率、毛利率和费用。"],
+      ["现金安全天数","可动现金 ÷ 当月日均现金支出。"]
+    ]),"查看零售经营",()=>{location.hash="retail";return true;});
+    return;
+  }
   if (button.dataset.inspect) { inspectMetric(button.dataset.inspect, button.hasAttribute("data-paired")); return; }
   if (button.dataset.modelStep || button.dataset.modelGroup) {
     if (button.dataset.modelStep) {

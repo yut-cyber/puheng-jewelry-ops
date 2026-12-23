@@ -7,7 +7,7 @@ const context = vm.createContext({
   window:dom, requestAnimationFrame(){}, localStorage:{getItem:()=>null}, assert,
   close:(a,b)=>assert.ok(Math.abs(a-b)<1e-6, a+" != "+b)
 });
-for (const file of ["models","toolkit","insights","management","app"]) {
+for (const file of ["models","toolkit","insights","management","board","app"]) {
   vm.runInContext(readFileSync(__dirname+"/site/"+file+".js","utf8"), context);
 }
 vm.runInContext(`
@@ -22,6 +22,20 @@ vm.runInContext(`
   assert.throws(()=>prepareBatch(state,csv.replace("2026-06","2026-13")),/月份/);
   assert.equal(sheetText(state,"export"),csv);
   assert.doesNotMatch(overview(),/undefined|NaN|Infinity/);
+  const all=recordsFor();
+  const shops=overviewStores(all,riskRows(all));
+  assert.equal(initialFocus(shops).id,"mall");
+  assert.equal(initialFocus(shops).delta,-14028);
+  assert.match(diagnostic(shops[1]),/66.6%/);
+  assert.match(diagnostic(shops[1]),/首要减利因素 · 毛利率/);
+  assert.match(ratioCell(shops[0],matrixFields()[5]),/class="met"/);
+  assert.equal(targetRatio(100,0),null);
+  assert.equal(targetRatio(0,100),0);
+  assert.equal(targetRatio(null,100),null);
+  selection.focusId="community";
+  assert.equal(initialFocus(shops).id,"community");
+  assert.equal(selection.store,"all");
+  assert.match(overview(),/集团|门店目标达成/);
   assert.equal(selection.modelStep,"result");
   assert.ok(retailPage().includes("利润模拟"));
   const sample = retail({visits:12000,orders:2640,units:3564,sales:598752,cost:323326.08,
@@ -58,6 +72,9 @@ vm.runInContext(`
   assert.ok(retailPage().includes("2 / 3"));
   rows.forEach(row=>row.included=["actual"]);
   assert.ok(retailPage().includes("补录目标"));
+  assert.doesNotMatch(overview(),/undefined|NaN|Infinity/);
+  assert.match(overview(),/待补录经营目标/);
+  assert.match(overview(),/风险待核算/);
   assert.doesNotMatch(retailPage(),/NaN|undefined|Infinity/);
   selection.store=rows[0].store;
   assert.ok(modelInput(models.retail).includes("营业面积"));
