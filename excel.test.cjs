@@ -2,9 +2,34 @@ const {readFileSync}=require('fs'),vm=require('vm'),assert=require('assert/stric
 const ExcelJS=require('./site/vendor/exceljs/dist/exceljs.min.js');
 const dom={addEventListener(){},classList:{add(){},remove(){}}};
 const ctx=vm.createContext({location:{hash:"#data"},document:{querySelector:()=>dom,addEventListener(){}},window:dom,requestAnimationFrame(){},localStorage:{getItem:()=>null},console,ExcelJS,assert,Date});
-for(const file of ["models","toolkit","insights","management","board","excel","data-center","app"])vm.runInContext(readFileSync(__dirname+"/site/"+file+".js","utf8"),ctx);
+for(const file of ["models","toolkit","insights","management","board","excel","period-preview","data-center","app"])vm.runInContext(readFileSync(__dirname+"/site/"+file+".js","utf8"),ctx);
 const run=s=>vm.runInContext(s,ctx);
 (async()=>{
+const directory=new ExcelJS.Workbook(), roster=directory.addWorksheet("名单");
+roster.addRows([["区域","序号","店铺","店经理"],["一区",1,"甲","A"],[null,2,"乙","B"],["二区",3,"丙","C"]]);
+roster.getCell("XFC4").numFmt="0";
+const report=new ExcelJS.Workbook(), ws=report.addWorksheet("经营");
+ws.addRows([Object.values(run("periodColumns.ops")),
+  ["甲",100,90,"90%",20,"20%",10,1,"10%",4,1,5,6,{formula:"M2/L2"},1,1,"25%"],
+  ["乙",100,80,"80%",20,"25%",20,2,"10%",3,1,15,9,0.6,2,2,"30%"],
+  ["甲店",100,0,"0%",0,null,0,0,null,0,0,0,0,null,3,3,null],
+  ["合计",300,170,null,40,null,30,3,null,7,2,20,15]]);
+ctx.directory=directory;ctx.report=report;
+run(`{
+  const ops=periodFile(report,"ops.xlsx"),people=periodFile(directory,"list.xlsx");
+  const joined=periodMatch({ops,people});
+  assert.equal(ops.skipped,1);
+  assert.equal(joined.stores[1].area,"一区");
+  assert.equal(joined.stores[0].rate,1.2);
+  assert.equal(joined.stores[0].margin,0.25);
+  assert.equal(joined.stores[2].rate,null);
+  assert.equal(joined.onlyOps[0].name,"甲店");
+  assert.equal(joined.onlyPeople[0].name,"丙");
+  assert.equal(periodTotals(joined.stores).rate,0.75);
+  assert.equal(periodTotals([{plan:5,net:null}]).rate,null);
+}`);
+roster.addRow(["二区",4,"甲","D"]);
+assert.throws(()=>run('periodFile(directory,"list.xlsx")'),/同名/);
 for (const kind of ["retail","all","gold","risk","competition","export"]){
  const wb=run('buildBook(state,"'+kind+'")');
  const buf=await wb.xlsx.writeBuffer();

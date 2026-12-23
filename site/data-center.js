@@ -22,8 +22,8 @@ function importTools(){
   return (trial?'<p class="notice">当前处于临时模拟，请先退出再导入新文件。</p>':`
     <div id="drop-zone">${icon("data")}<strong>将 Excel 文件拖到这里</strong>
       <div class="button-row">${buttonX("choose","选择文件",true)}${buttonX("paste","粘贴表格")}</div>
-      <small>支持 .xlsx 和 CSV · 可在写入前核对或模拟</small>
-      <input type="file" id="excel-file" hidden accept=".xlsx,.csv">
+      <small>经营表和店经理名单可一起选择，直接预览。<br>月报支持单个 .xlsx 或 CSV 文件。</small>
+      <input type="file" id="excel-file" hidden multiple accept=".xlsx,.csv">
     </div>`)+`<div class="x-row"><b>下载 Excel 模板</b><div class="button-row">${Object.entries(names).map(([k,v])=>buttonX("save-"+k,v)).join("")}</div></div>`;
 }
 function centerPanel(){
@@ -201,23 +201,42 @@ function beginSheet(wb,file,raw,csv=false){
   if(wb&&!wb.worksheets.length)throw Error("没有可用工作表。");
   chooseSource(models.length?"model:"+models[0][0]:"0");
 }
-async function openSheet(file){
-  if(!file||trial)return;
-  const origin=state, picker=$("#excel-file");
-  if(file.size>10*1024*1024)throw Error("文件超过 10 MB，请分批导入。");
+async function openSheets(files,picker){
+  if(!files.length||trial)return;
+  if(files.length>2||files.length===2&&!files.every(f=>/\.xlsx$/i.test(f.name)))throw Error("可同时选择一份经营表和一份店经理名单（.xlsx），其他文件请单独导入。");
+  if(files.some(f=>f.size>10*1024*1024))throw Error("文件超过 10 MB，请分批导入。");
+  const origin=state, [file]=files;
+  const active=()=>origin===state&&!trial&&picker?.isConnected&&!picker.closest("dialog:not([open])");
+  if(picker.disabled)return;
+  picker.disabled=true;
   messageX("正在读取工作簿…");
+  try{
   if(/\.xlsx$/i.test(file.name)){
     await loadExcel();
-    const wb=new ExcelJS.Workbook();
-    try{await wb.xlsx.load(await file.arrayBuffer(),{ignoreNodes:["mergeCells","dataValidations","drawing","hyperlinks","conditionalFormatting"]});}
-    catch{throw Error("无法读取工作簿。请检查文件是否加密或损坏，并用 Excel 另存为 .xlsx。");}
-    if(origin!==state||trial||!picker?.isConnected||picker.closest("dialog:not([open])"))return;
-    messageX("");beginSheet(wb,file.name);
+    const pair=picker.id==="period-file"?{...session.pair}:{};
+    for(const input of files){
+      const wb=new ExcelJS.Workbook();
+      try{await wb.xlsx.load(await input.arrayBuffer(),{ignoreNodes:["mergeCells","dataValidations","drawing","hyperlinks","conditionalFormatting"]});}
+      catch{throw Error("无法读取工作簿。请检查文件是否加密或损坏，并用 Excel 另存为 .xlsx。");}
+      if(!active())return;
+      const report=periodFile(wb,input.name);
+      if(!report){
+        if(files.length>1||picker.id==="period-file")throw Error("未识别出经营表或店经理名单。普通月报请单独导入。");
+        messageX("");return beginSheet(wb,file.name);
+      }
+      if(pair[report.kind])throw Error("同类报表只能选择一份，请补选另一类表格。");
+      pair[report.kind]=report;
+    }
+    messageX("");
+    session={source:state,pair,area:"",view:pair.ops?"performance":"people"};
+    showPeriod();
   }else if(/\.csv$/i.test(file.name)){
+    if(picker.id==="period-file")throw Error("请补选 .xlsx 文件。");
     const rows=parseSheet(await file.text()).map((cells,i)=>({n:i+1,cells}));
-    if(origin!==state||trial||!picker?.isConnected||picker.closest("dialog:not([open])"))return;
+    if(!active())return;
     messageX("");beginSheet(null,file.name,rows,true);
   }else throw Error("请选择 .xlsx 工作簿或 CSV。旧版 .xls 请先另存为 .xlsx。");
+  }finally{picker.disabled=false;}
 }
 
 const backupKey=mode=>"v1-import-history-"+mode;
@@ -248,7 +267,7 @@ async function sheetAction(key,button){
   if(key==="quick"){
     if(trial)throw Error("请先退出模拟。");
     session=null;
-    return sheetWindow("导入数据",`<p class="x-tip">${state.mode==="demo"?"演示":"正式"}工作区 · 文件仅在本浏览器处理。导入后自动切换至文件中的最新月份。</p>${importTools()}`,buttonX("history","导入历史与回滚")+buttonX("close","关闭"));
+    return sheetWindow("导入数据",`<p class="x-tip">${state.mode==="demo"?"演示":"正式"}工作区 · 文件仅在本浏览器处理。经营表和店经理名单只预览，不写入月报。</p>${importTools()}`,buttonX("history","导入历史与回滚")+buttonX("close","关闭"));
   }
   if(key==="progress")return showFilings();
   if(key==="fill-store"){
@@ -274,6 +293,12 @@ async function sheetAction(key,button){
     return messageX("已生成 "+name+".xlsx");
   }
   if(key==="choose")return $("#excel-file").click();
+  if(key==="period-add")return $("#period-file").click();
+  if(key.startsWith("period-")&&session?.pair){
+    session.view=key.slice(7);
+    if(session.view==="missing")session.area="";
+    return showPeriod();
+  }
   if(key==="paste"){
     sheetWindow("从 Excel 粘贴",'<p class="x-tip">在 Excel 选中表头及数据并复制，粘贴到下方。</p><textarea id="x-paste" rows="9" placeholder="在此粘贴表格"></textarea>',buttonX("close","取消")+buttonX("accept-paste","开始匹配",true));
     return $("#x-paste").focus();
@@ -356,7 +381,8 @@ document.addEventListener("focusin",event=>{
 document.addEventListener("change",event=>{
   const el=event.target;
   try{
-    if(el.id==="excel-file"){const file=el.files[0];el.value="";openSheet(file).catch(e=>messageX(e.message));}
+    if(el.id==="excel-file"||el.id==="period-file"){const files=[...el.files];el.value="";openSheets(files,el).catch(e=>messageX(e.message));}
+    if(el.id==="period-area"){session.area=el.value;showPeriod();$("#period-area").focus();}
     if(el.id==="x-source")chooseSource(el.value);
     if(el.id==="x-head"||el.id==="x-group"){
       if(el.id==="x-group")session.scope=el.value;else session.header=+el.value;
@@ -377,12 +403,14 @@ for(const type of ["dragover","drop","dragleave"])document.addEventListener(type
   const area=e.target.closest("#drop-zone");if(!area)return;
   e.preventDefault();area.classList.toggle("drag",type==="dragover");
   if(type==="drop"){
-    if(e.dataTransfer.files.length!==1)return messageX("请一次选择一个工作簿。");
-    openSheet(e.dataTransfer.files[0]).catch(err=>messageX(err.message));
+    openSheets([...e.dataTransfer.files],area.querySelector("input")).catch(err=>messageX(err.message));
   }
 });
 
 // Discard old modal controls so a later visit to Data Management has only one file picker.
 document.addEventListener("close",event=>{
-  if(event.target.id==="sheet-dialog"&&!event.target.open)event.target.replaceChildren();
+  if(event.target.id==="sheet-dialog"&&!event.target.open){
+    if(session?.pair)session=null;
+    event.target.replaceChildren();
+  }
 },true);

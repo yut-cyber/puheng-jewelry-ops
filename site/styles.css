@@ -743,3 +743,38 @@ body { font-family:"Segoe UI","PingFang SC","Microsoft YaHei UI",sans-serif; }
   #board-print,#board-import {padding:6px 8px}
 }
 @media print {#board-import,.filing-link svg {display:none!important}}
+
+/* Read-only period reports */
+.period {font-variant-numeric:tabular-nums}
+.period-meta {display:grid;gap:5px;overflow-wrap:anywhere}
+.period-meta span,.period-privacy,.period .x-tip,.period-tiles span {font-size:12px;color:var(--muted)}
+.period-privacy {margin-right:auto}
+.period-tiles {display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:12px;margin:18px 0}
+.period-tiles div {background:var(--soft);padding:15px 18px;border-radius:14px}
+.period-tiles div:first-child {background:#eaf0fe;color:#264b9b}
+.period-tiles strong {display:block;margin-top:6px;font-size:clamp(18px,2.3vw,25px);overflow-wrap:anywhere}
+.period-controls,.period-tabs {display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.period-controls {justify-content:space-between;gap:10px}
+.period-tabs {background:#f0f2f5;padding:4px;border-radius:12px}
+.period-tabs button {border:none;color:var(--muted);border-radius:9px;padding:8px 13px;background:transparent;font-size:13px}
+.period-tabs button[aria-pressed=true] {background:white;color:var(--ink);box-shadow:0 1px 4px #2437681f;font-weight:600}
+#period-area {font-size:13px;max-width:100%}
+.period .x-tip {margin:12px 0}
+.period .table-wrap {max-height:42dvh;overflow:auto;border:1px solid var(--stroke);border-radius:12px}
+.period th,.period td {padding:12px 14px}
+.period th {position:sticky;top:0;background:var(--soft);z-index:1}
+.period td:first-child,.period th:first-child {position:sticky;left:0;max-width:38vw;white-space:normal;overflow-wrap:anywhere;min-width:92px}
+.period td:first-child {background:white;font-weight:600}
+.period th:first-child {z-index:2}
+.period tr:hover td {background:#f6f9fe}
+.period-meter {display:inline-block;width:78px;background:#e7edf8;margin-right:10px}
+.period-meter,.period-meter i {height:6px;vertical-align:middle;border-radius:6px}
+.period-meter i {display:block;background:#537acb}
+@media(max-width:680px){
+  .period-tiles {grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:12px 0}
+  .period-tiles div {padding:10px}
+  .period-tabs button {padding:7px 9px;font-size:12px}
+  .period-meter {width:32px;margin-right:6px}
+  .period-privacy {width:100%;font-size:11px}
+  .period th,.period td {padding:10px}
+}
