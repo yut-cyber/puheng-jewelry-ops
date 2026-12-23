@@ -128,8 +128,10 @@ function render() {
     `${key==="retail"?"<small>经营分析</small>":key==="stores"?"<small>运营管理</small>":""}<a href="#${key}" ${key===view?'aria-current="page"':""}>${icon(key)}${label}</a>`).join("");
   const home=view==="overview";
   $("#board-top").hidden=!home;
-  $("#board-top").innerHTML=home?`<div>集团管理　›　<b>经营总览</b></div><div><span>●</span> ${recordsFor().length} / ${state.stores.length} 家门店已填报　<button type="button" class="text-button" id="board-help">ⓘ 指标口径</button></div>`:"";
-  $("#location").innerHTML=home?"<h1>集团门店总览</h1>":view==="data"?"数据管理":view==="stores"?"全部门店":"当前范围";
+  $("#board-top").innerHTML=home?boardProgress():"";
+  $("#location").innerHTML=home?`<h1>集团门店总览</h1><small id="last-import">${trial?"临时模拟 · 原工作区未修改":esc(lastImportLabel(state))}</small>`:view==="data"?"数据管理":view==="stores"?"全部门店":"当前范围";
+  $("#board-import").hidden=!home||!!trial;
+  $("#board-import").innerHTML=icon("export")+" 导入数据";
   $("#board-print").hidden=!home;
   $("#board-print").innerHTML=icon("export")+" 导出月报";
   $("#store-filter").hidden=home || view==="stores";
@@ -157,7 +159,7 @@ function riskRows(records) {
 }
 function overview() {
   const rows = recordsFor();
-  if (!rows.length) return empty("本月尚无经营数据","选择已填报月份，或从数据管理导入门店月报。","data","进入数据管理");
+  if (!rows.length) return empty("本月尚无经营数据",trial?"请选择有经营实际的月份，或退出本次模拟。":"可直接导入 Excel，也可以手动填写经营实际。","input","手动填报");
   const report = retailSummary(rows);
   const risks = riskRows(rows.filter(row => ready(row, "gold", "risk")));
   const pending = filteredTasks().filter(task => task.status !== "已验证");
@@ -946,7 +948,8 @@ $("#dialog").addEventListener("close", () => {
 window.addEventListener("hashchange", () => {
   selection.modelStep = Object.hasOwn(models,activePage()) && recordsFor().length ? "result" : "input";
   selection.modelGroup = null;
-  if (activePage() === "input") selection.tab = "actual";
+  if (activePage() === "input") selection.tab = selection.filingTab ?? "actual";
+  delete selection.filingTab;
   render();
   window.scrollTo(0, 0);
 });

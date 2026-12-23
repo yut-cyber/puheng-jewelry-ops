@@ -23,6 +23,12 @@ vm.runInContext(`
   assert.equal(sheetText(state,"export"),csv);
   assert.doesNotMatch(overview(),/undefined|NaN|Infinity/);
   const all=recordsFor();
+  const partial=all.slice(0,2).map((row,i)=>({...row,included:[i?"target":"actual"]}));
+  const progress=filingSummary(state.stores,partial);
+  assert.equal(progress.missing.length,2);
+  assert.equal(progress.filed.length,1);
+  assert.equal(monthFilings().filed.length,3);
+  assert.match(lastImportLabel({lastImportAt:"2026-11-01"}),/2026-11-01/);
   const shops=overviewStores(all,riskRows(all));
   assert.equal(initialFocus(shops).id,"mall");
   assert.equal(initialFocus(shops).delta,-14028);

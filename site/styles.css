@@ -710,3 +710,36 @@ body { font-family:"Segoe UI","PingFang SC","Microsoft YaHei UI",sans-serif; }
 #x-error:not(:empty) {position:sticky;bottom:73px;padding:10px 24px;background:#fff1e9;z-index:3}
 #x-paste {width:100%;margin-top:12px}
 @media(max-width:650px){.x-body,#sheet-dialog .dialog-title,.x-bottom {padding:12px}.x-controls label {width:100%}.x-controls select,.x-controls input {width:100%}.x-table .table-wrap {max-height:45vh}.x-bottom .button {padding:9px}.x-row .button-row {gap:6px}}
+
+/* Overview shortcuts */
+#last-import {display:block;font-size:12px;font-weight:400;margin-top:4px}
+#board-import {min-height:38px;border-radius:10px;font-size:13px}
+#board-import svg {transform:rotate(180deg)}
+.board-actions,.filing-link {display:flex;align-items:center;gap:16px}
+.filing-link {background:transparent;border:none;color:var(--ink);gap:7px;padding:7px 8px;border-radius:9px;font-size:13px}
+.filing-link:hover {background:#e6ecfa;color:var(--blue)}
+.filing-link i {background:#28a885;width:7px;height:7px;border-radius:50%}
+.filing-link i.waiting {background:#c88320}
+.filing-link svg {color:var(--blue);width:14px;transform:rotate(-45deg)}
+#sheet-dialog.quick-import {width:min(690px,96vw)}
+.quick-import .x-tip {margin-bottom:14px}
+.quick-import .x-row {margin-bottom:0}
+.quick-import .x-bottom {justify-content:space-between}
+.quick-import [data-x="history"] {border:none;color:var(--blue)}
+@media(max-width:860px){
+  #board-top:not([hidden]) + .toolbar .filters {flex-basis:auto}
+  #board-top:not([hidden]) + .toolbar {flex-wrap:wrap}
+}
+@media(max-width:650px){
+  #board-top .board-crumb {display:none}
+  .board-actions {width:100%;justify-content:space-between;gap:4px}
+  #board-top:not([hidden]) + .toolbar .filters {width:100%;gap:6px}
+  #board-print,#board-import {font-size:12px;padding:7px 9px;min-height:36px}
+  #board-top:not([hidden]) + .toolbar .filters input {width:126px}
+  .filing-link {padding-left:0;font-size:12px}
+}
+@media(max-width:390px){
+  #board-print svg,#board-import svg {display:none}
+  #board-print,#board-import {padding:6px 8px}
+}
+@media print {#board-import,.filing-link svg {display:none!important}}

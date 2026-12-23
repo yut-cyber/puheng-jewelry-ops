@@ -17,21 +17,61 @@ function loadExcel(){
   });
 }
 
-function centerPanel(){
+function importTools(){
   const names={retail:"零售经营",gold:"黄金结构",risk:"风险运营",competition:"竞品应对",all:"全模块"};
-  return part("月报导入","支持 Excel 工作簿（.xlsx）、CSV，或从 Excel 复制含表头的单元格。文件仅在当前浏览器处理。",
-    (trial?'<p class="notice">当前处于临时模拟，请先退出再导入新文件。</p>':`
+  return (trial?'<p class="notice">当前处于临时模拟，请先退出再导入新文件。</p>':`
     <div id="drop-zone">${icon("data")}<strong>将 Excel 文件拖到这里</strong>
       <div class="button-row">${buttonX("choose","选择文件",true)}${buttonX("paste","粘贴表格")}</div>
-      <small>选择工作表　→　核对数据　→　模拟或写入</small>
+      <small>支持 .xlsx 和 CSV · 可在写入前核对或模拟</small>
       <input type="file" id="excel-file" hidden accept=".xlsx,.csv">
-    </div>`)+`<div class="x-row"><b>下载 Excel 模板</b><div class="button-row">${Object.entries(names).map(([k,v])=>buttonX("save-"+k,v)).join("")}</div></div>
-    <div class="x-row"><b>导出数据</b><div class="button-row">${buttonX("save-export","全部月报与经营分析.xlsx",true)}${buttonX("history","导入历史与回滚")}</div></div>
+    </div>`)+`<div class="x-row"><b>下载 Excel 模板</b><div class="button-row">${Object.entries(names).map(([k,v])=>buttonX("save-"+k,v)).join("")}</div></div>`;
+}
+function centerPanel(){
+  return part("月报导入","可从 Excel 复制含表头的单元格。文件仅在当前浏览器处理。",
+    importTools()+`<div class="x-row"><b>导出数据</b><div class="button-row">${buttonX("save-export","全部月报与经营分析.xlsx",true)}${buttonX("history","导入历史与回滚")}</div></div>
     <div id="excel-message" role="status"></div>`);
+}
+function lastImportLabel(workspace){
+  try {
+    const last=workspace.lastImportAt || getHistory(workspace.mode).find(item=>item.kind==="import" || (!item.kind&&!item.title.startsWith("回滚至 ")))?.time;
+    return last ? "工作区最近导入 · "+last : "当前工作区暂无导入记录";
+  }catch {return "导入时间暂不可用";}
+}
+function filingSummary(stores,rows){
+  const reports=new Map(rows.map(r=>[r.store,r]));
+  const filed=[],missing=[];
+  for(const store of stores){
+    const row=reports.get(store.id);
+    (row&&hasGroup(row,"actual")?filed:missing).push({store,row});
+  }
+  return {filed,missing};
+}
+function monthFilings(){
+  return filingSummary(state.stores,state.records.filter(r=>r.month===selection.month));
+}
+function boardProgress(){
+  const {filed,missing}=monthFilings();
+  const status=!state.stores.length?"暂无门店":missing.length?missing.length+" 家待补充":"全部完成";
+  return `<div class="board-crumb">集团管理　›　<b>经营总览</b></div>
+    <div class="board-actions"><button class="filing-link" data-x="progress" aria-haspopup="dialog" type="button"><i class="${missing.length?"waiting":""}"></i>${filed.length} / ${state.stores.length} 家已填报 · ${status} ${icon("arrow")}</button>
+    <button type="button" class="text-button" id="board-help">ⓘ 指标口径</button></div>`;
+}
+function showFilings(){
+  const {filed,missing}=monthFilings();
+  const entries=[...missing,...filed];
+  const contents=entries.length?table(["门店","经营实际","月度目标","操作"],entries.map(({store,row})=>{
+    const actual=row&&hasGroup(row,"actual"),target=row&&hasGroup(row,"target");
+    const group=!actual?"actual":!target?"target":"actual";
+    return [esc(store.name),badge(actual?"green":"amber",actual?"已填报":"待填报"),target?"已填报":"未填报",
+      `<button class="text-button" type="button" data-x="fill-store" data-unit="${esc(store.id)}" data-scope="${group}">${!actual?"补录实际":!target?"补录目标":"查看填报"}</button>`];
+  })):'<p class="notice">还没有门店，可通过批量导入建立门店档案。</p>';
+  sheetWindow(selection.month+" · 门店填报进度",`<p class="x-tip">以本月经营实际为准。已填报 ${filed.length} 家，待填报 ${missing.length} 家。</p>${contents}`,
+    buttonX("close","关闭")+(trial?"":buttonX("quick","导入数据",true)));
 }
 
 function sheetWindow(title,body,footer){
   const dlg=xDialog();
+  dlg.classList.toggle("quick-import",title==="导入数据"||title.endsWith("门店填报进度"));
   dlg.innerHTML=`<div class="dialog-title"><h2 id="sheet-title">${title}</h2><button class="close" type="button" aria-label="关闭" data-x="close">×</button></div>
     <div class="x-body">${body}</div><div id="x-error" role="alert"></div><div class="x-bottom">${footer}</div>`;
   if(!dlg.open)dlg.showModal();
@@ -163,7 +203,7 @@ function beginSheet(wb,file,raw,csv=false){
 }
 async function openSheet(file){
   if(!file||trial)return;
-  const origin=state;
+  const origin=state, picker=$("#excel-file");
   if(file.size>10*1024*1024)throw Error("文件超过 10 MB，请分批导入。");
   messageX("正在读取工作簿…");
   if(/\.xlsx$/i.test(file.name)){
@@ -171,11 +211,11 @@ async function openSheet(file){
     const wb=new ExcelJS.Workbook();
     try{await wb.xlsx.load(await file.arrayBuffer(),{ignoreNodes:["mergeCells","dataValidations","drawing","hyperlinks","conditionalFormatting"]});}
     catch{throw Error("无法读取工作簿。请检查文件是否加密或损坏，并用 Excel 另存为 .xlsx。");}
-    if(origin!==state||trial||!$("#excel-file"))return;
+    if(origin!==state||trial||!picker?.isConnected||picker.closest("dialog:not([open])"))return;
     messageX("");beginSheet(wb,file.name);
   }else if(/\.csv$/i.test(file.name)){
     const rows=parseSheet(await file.text()).map((cells,i)=>({n:i+1,cells}));
-    if(origin!==state||trial||!$("#excel-file"))return;
+    if(origin!==state||trial||!picker?.isConnected||picker.closest("dialog:not([open])"))return;
     messageX("");beginSheet(null,file.name,rows,true);
   }else throw Error("请选择 .xlsx 工作簿或 CSV。旧版 .xls 请先另存为 .xlsx。");
 }
@@ -184,12 +224,14 @@ const backupKey=mode=>"v1-import-history-"+mode;
 function getHistory(mode){
   return JSON.parse(localStorage.getItem(backupKey(mode))||"[]");
 }
-function importCommit(source,next,title){
+function importCommit(source,next,title,kind="import"){
   if(trial||source!==state)throw Error("工作区已变化，请重新核对。");
   const key=backupKey(source.mode);
   const before=localStorage.getItem(key);
   const list=getHistory(source.mode);
-  list.unshift({time:new Date().toLocaleString("zh-CN"),title,source});
+  const time=new Date().toLocaleString("zh-CN",{hour12:false});
+  list.unshift({time,title,source,kind});
+  if(kind==="import")next={...next,lastImportAt:time};
   try{localStorage.setItem(key,JSON.stringify(list.slice(0,5)));}
   catch{throw Error("自动备份空间不足，已停止写入。请先导出备份，并清理浏览器存储空间。");}
   if(!commit(next,"已更新并保存操作前备份。")){
@@ -202,7 +244,20 @@ function showHistory(){
   const history=getHistory(state.mode);
   sheetWindow("导入历史与回滚",`<p class="x-tip">仅保留本浏览器当前工作区最近 5 次批量写入或回滚前的完整快照。回滚会替换整个工作区，包括后续手工修改和行动。</p>${history.length?table(["操作时间","操作","操作前月报","备份"],history.map((h,i)=>[esc(h.time),esc(h.title),h.source.records.length,buttonX("copy-"+i,"下载")+buttonX("restore-"+i,"回滚")])):"暂无导入记录。"}`,buttonX("close","关闭"));
 }
-async function sheetAction(key){
+async function sheetAction(key,button){
+  if(key==="quick"){
+    if(trial)throw Error("请先退出模拟。");
+    session=null;
+    return sheetWindow("导入数据",`<p class="x-tip">${state.mode==="demo"?"演示":"正式"}工作区 · 文件仅在本浏览器处理。导入后自动切换至文件中的最新月份。</p>${importTools()}`,buttonX("history","导入历史与回滚")+buttonX("close","关闭"));
+  }
+  if(key==="progress")return showFilings();
+  if(key==="fill-store"){
+    selection.store=button.dataset.unit;
+    selection.filingTab=button.dataset.scope;
+    xDialog().close();
+    location.hash="input";
+    return;
+  }
   if(key==="close"){session=null;return xDialog().close();}
   if(key==="recheck" && session?.source===state){
     $("#dialog").close();
@@ -236,7 +291,7 @@ async function sheetAction(key){
     const source=state;
     xDialog().close();
     return modal("确认回滚工作区",`<p>将恢复至 ${esc(h.time)} 操作前，后续修改将被替换。回滚前会再保存一份快照。</p>`,"确认回滚",()=>{
-      importCommit(source,validateWorkspace(h.source),"回滚至 "+h.time);
+      importCommit(source,validateWorkspace(h.source),"回滚至 "+h.time,"rollback");
       selection={...selection,store:"all",month:initialMonth()};render();return true;
     });
   }
@@ -292,7 +347,7 @@ async function sheetAction(key){
 }
 document.addEventListener("click",event=>{
   const b=event.target.closest("[data-x]");
-  if(b)sheetAction(b.dataset.x).catch(e=>messageX(e.message));
+  if(b)sheetAction(b.dataset.x,b).catch(e=>messageX(e.message));
 });
 document.addEventListener("focusin",event=>{
   const el=event.target;
@@ -326,3 +381,8 @@ for(const type of ["dragover","drop","dragleave"])document.addEventListener(type
     openSheet(e.dataTransfer.files[0]).catch(err=>messageX(err.message));
   }
 });
+
+// Discard old modal controls so a later visit to Data Management has only one file picker.
+document.addEventListener("close",event=>{
+  if(event.target.id==="sheet-dialog"&&!event.target.open)event.target.replaceChildren();
+},true);

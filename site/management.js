@@ -155,7 +155,7 @@ function previewBatch(source,batch) {
     ${batch.estimated?"":'<label class="batch-option"><input type="radio" name="plan" value="write"> 写入当前工作区 · 自动备份并更新对应模块</label>'}`,"进入模拟",({plan})=>{
       if (state!==source || trial) throw Error("工作区已变化，请重新导入。");
       if (plan==="trial") {
-        trial={state,selection:{...selection},estimated:batch.estimated};
+        trial={state,selection:{...selection},estimated:batch.estimated,origin:activePage()};
         state=next;
       } else if (plan==="write" && !batch.estimated) {
         importCommit(source,next,(batch.file||"批量导入")+" · "+changes.length+" 行");
@@ -194,7 +194,7 @@ document.addEventListener("click",event=>{
   if (b.dataset.sheet) download("经营月报-"+b.dataset.sheet+".csv",sheetText(state,b.dataset.sheet),"text/csv;charset=utf-8");
   if (b.dataset.classic) download("经典版-"+b.dataset.classic+".json",localStorage.getItem("puheng-classic-v1-"+b.dataset.classic),"application/json");
   if (b.id==="end-trial" && trial) {
-    state=trial.state;selection=trial.selection;trial=null;location.hash="data";render();notify("已返回原工作区。");
+    const origin=trial.origin;state=trial.state;selection=trial.selection;trial=null;location.hash=origin;render();notify("已返回原工作区。");
   }
 });
 
