@@ -338,7 +338,7 @@ function retailMatrix(rows, matched, actual, target, peers, tasks) {
 function scenarioResult(a, changes) {
   const next = retailScenario(a, changes);
   if (!next) return "请确保成交率、毛利率不超过 100%，连带率不低于 1。";
-  return `预计销售额 ${compact(next.sales)} · 毛利额 ${compact(next.gross)}<br>预计利润 <strong>${money(next.profit)}</strong>　${retailDelta(next.profit, a.profit, money)}`;
+  return comparisonBars([["实际利润",a.profit],["模拟利润",next.profit]]) + `预计销售额 ${compact(next.sales)} · 毛利额 ${compact(next.gross)}<br>预计利润 <strong>${money(next.profit)}</strong>　${retailDelta(next.profit, a.profit, money)}`;
 }
 
 function retailSimulation(a) {
@@ -352,7 +352,7 @@ function retailSimulation(a) {
       next && a.profit > 0 ? signed((next.profit - a.profit) / a.profit, pct) : "—"];
   });
   return `<div class="split-grid">` + part("利润模拟", "滑动调整相对变化幅度，未调整项保持不变。仅供试算，不写入实际。",
-    `<div class="retail-sliders">${controls}</div><div id="retail-projection" class="callout" aria-live="polite">${scenarioResult(a, {})}</div><button type="button" id="reset-retail" class="text-button">还原实际值</button>`) +
+    `<div class="segmented presets"><button type="button" data-preset="-2">保守 −2%</button><button type="button" data-preset="0">基准</button><button type="button" data-preset="5">积极 +5%</button></div><p class="retail-note">五项经营指标同向变化，费用反向变化。</p><div class="retail-sliders">${controls}</div><div id="retail-projection" class="callout" aria-live="polite">${scenarioResult(a, {})}</div><button type="button" id="reset-retail" class="text-button">还原实际值</button>`) +
     part("单项敏感性分析", "每次只改变一项。实际利润为零或亏损时不列增幅。", table(["指标", "变化", "利润变化", "利润增幅"], effects)) + "</div>";
 }
 
@@ -408,8 +408,8 @@ const metricSpecs = {
   units: ["成交件数", "当月实际销售件数", "units orders", a => fmt(a.units)+" 件", fmt]
 };
 
-function metricCard(key, label, value, foot) {
-  return `<button type="button" class="kpi card inspect" data-inspect="${key}"><span class="kpi-label">${label} ${icon("arrow")}</span><strong>${value}</strong><span class="kpi-foot">${foot}</span></button>`;
+function metricCard(key, label, value, foot, history) {
+  return `<button type="button" class="kpi card inspect" data-inspect="${key}"><span class="kpi-label">${label} ${icon("arrow")}</span><strong>${value}</strong>${history ? seriesSvg(history,key,true) : ""}<span class="kpi-foot">${foot}</span></button>`;
 }
 
 function metricComparison(key, actual, target, comparable = actual) {
@@ -420,9 +420,9 @@ function metricComparison(key, actual, target, comparable = actual) {
     `<div class="calc-delta">实际与目标差额 ${retailDelta(comparable[key], target?.[key], diff, key === "expenses")}</div>`;
 }
 
-function inspectMetric(key, pairedOnly = false) {
+function inspectMetric(key, pairedOnly = false, storeId = null) {
   const [label, formula, fields] = metricSpecs[key];
-  const rows = recordsFor();
+  const rows = storeId ? recordsFor(selection.month, storeId) : recordsFor();
   const paired = rows.filter(row => hasGroup(row, "target"));
   const scope = pairedOnly && paired.length ? paired : rows;
   const dialog = $("#dialog");
@@ -564,7 +564,7 @@ function retailPage() {
   const t = matched.length ? retailSummary(matched, "target") : null;
   const matchedActual = matched.length ? retailSummary(matched) : a;
   const gap = t ? retailGap(matchedActual, t) : [];
-  const scale = Math.max(...gap.map(item => Math.abs(item.value)), 1);
+  const history = historyFor(rows);
   const leader = gap.slice().sort((left, right) => left.value - right.value)[0];
 
   const priorityStore = leader && matched.slice().sort((left, right) => {
@@ -572,31 +572,28 @@ function retailPage() {
     return impact(left) - impact(right);
   })[0];
   const flow = retailLevers.slice(0,4).concat([["sales","销售额",compact]]);
-  const previous = offset => {
-    const records = recordsFor(previousMonth(selection.month, offset));
-    const ids = new Set(rows.map(row => row.store));
-    const aligned = records.filter(row => ids.has(row.store));
-    return aligned.length === rows.length ? retailSummary(aligned) : null;
-  };
-  const last = previous(1), year = previous(12);
+  const last = history.at(-2).value;
+  const prior = recordsFor(previousMonth(selection.month,12)).filter(r=>rows.some(row=>row.store===r.store));
+  const year = prior.length===rows.length ? retailSummary(prior) : null;
   const trend = key => `环比 ${retailDelta(a[key], last?.[key], compact, key === "expenses")} · 同比 ${retailDelta(a[key], year?.[key], compact, key === "expenses")}`;
-  return `<div class="kpis">${metricCard("sales","销售额", compact(a.sales), trend("sales"))}${metricCard("gross","毛利额", compact(a.gross), "毛利率 " + pct(a.margin) + " · 成本 " + compact(a.cost))}${metricCard("expenses","费用合计", compact(a.expenses), "费用率 " + pct(a.expenseRate))}${metricCard("profit","经营利润", compact(a.profit), "利润率 " + pct(a.profitRate))}</div>` +
-    part("销售构成与利润核算", `${esc(selection.month)} · ${esc(currentStore()?.name ?? rows.length + " 家门店")} · 点击指标查看并调整本月数据`,
+  return `<div class="kpis">${chartKeys.map(key=>metricCard(key,metricSpecs[key][0],compact(a[key]),trend(key),history)).join("")}</div>` +
+    reviewHeader(rows,matchedActual,t,gap,history) +
+    part("销售构成与利润核算", `${esc(selection.month)} · ${esc(currentStore()?.name ?? rows.length + " 家门店")} · 点击指标查看并调整本月数据 · 费用率 ${pct(a.expenseRate)} · 经营利润率 ${pct(a.profitRate)}`,
       `<div class="retail-flow">${flow.map(([key,label,format]) => `<div><button type="button" data-inspect="${key}"><span>${label}</span><strong>${format(a[key])}</strong></button></div>`).join("")}</div>
-      <div class="retail-facts"><button type="button" data-inspect="orders">成交 <b>${fmt(a.orders)} 单</b></button><button type="button" data-inspect="units">售出 <b>${fmt(a.units)} 件</b></button><button type="button" data-inspect="atv">客单价 <b>${money(a.atv)}</b></button><span>毛利 ${compact(a.gross)} − 费用 ${compact(a.expenses)} = <b>${compact(a.profit)}</b></span></div>`) +
-    retailMatrix(rows, matched, matchedActual, t, peers, tasks) +
+      <div class="retail-facts"><button type="button" data-inspect="orders">成交 <b>${fmt(a.orders)} 单</b></button><button type="button" data-inspect="units">售出 <b>${fmt(a.units)} 件</b></button><button type="button" data-inspect="atv">客单价 <b>${money(a.atv)}</b></button></div><div class="profit-chain"><button data-inspect="sales">销售额 ${compact(a.sales)}</button> × <button data-inspect="margin">毛利率 ${pct(a.margin)}</button> → <button data-inspect="gross">毛利 ${compact(a.gross)}</button> − <button data-inspect="expenses">费用 ${compact(a.expenses)}</button> = <button data-inspect="profit">经营利润 ${compact(a.profit)}</button></div>`) +
     `<div class="split-grid">${part("利润差异拆解", "按客流、成交、件单价、连带率、毛利率、费用顺序替换", matched.length ? `
-      <div class="bridge">${gap.map(item => `<div><span>${item.label}</span><div class="bar-rail"><i style="width:${Math.abs(item.value) / scale * 100}%" class="${item.value < 0 ? "loss" : ""}"></i></div><strong class="${item.value < 0 ? "negative" : "positive"}">${signed(item.value, money)}</strong></div>`).join("")}</div>
+      ${waterfall(t,matchedActual,gap)}
       ${leader.value < -.01 ? `<div class="callout">优先核查 <strong>${leader.label}</strong>，对利润缺口的影响最大。 <button class="text-button" type="button" data-task="零售诊断" data-target-store="${esc(priorityStore.store)}" data-metric="${leader.label} · 核查差异" data-title="核查${leader.label}偏差">创建行动 ${icon("arrow")}</button></div>` : ""}` : '<p class="notice">录入同月目标后生成贡献拆解。</p>')}
 
     ${part("利润差额核对", "仅统计同月已录入目标的门店", t ? pairs([["对比门店", matched.length + " 家"], ["目标利润", money(t.profit)], ["实际利润", money(matchedActual.profit)], ["实际减目标", retailDelta(matchedActual.profit, t.profit, money)], ["贡献合计", signed(sum(gap, "value"), money)]]) : stepButton("input","补录目标"))}</div>` +
-    part("门店对标", "集团门店按当月经营利润降序排列，点击店名查看单店。", table(["门店", ...retailMetrics.map(m => m[1]), "利润差额"],
+    retailMatrix(rows, matched, matchedActual, t, peers, tasks) +
+    part("门店经营热力图", "按经营利润排序。下方为相对目标偏差，绿色表示达标，陶红表示未达标，费用越低越好。点击数值查看单店。", table(["门店", ...retailMetrics.map(m => m[1]), "利润差额"],
       peers.sort((x,y) => y.actual.profit - x.actual.profit).map(row => [
         `<button type="button" class="text-button" data-store="${esc(row.store)}">${esc(storeName(row.store))}</button>`,
-        ...retailMetrics.map(([key,,format]) => format(row.actual[key])),
+        ...retailMetrics.map(([key,,format]) => heatCell(row,key,format)),
         hasGroup(row,"target") ? retailDelta(row.actual.profit, retail(row.target).profit, money) : "—"
       ])), "retail-table") +
-    retailDetails(a, matchedActual, t) + retailSimulation(a) +
+    revenueFlow(a) + retailDetails(a, matchedActual, t) + retailSimulation(a) + reversePanel(a,matched.length===rows.length?t:null) +
     part("本月改善行动", "点击行动名称更新责任人、截止日期和验证结果。", tasks.length ? taskTable(tasks) : '<p class="notice">在上方目标对标表中选择指标，登记本周行动。</p>');
 }
 
@@ -609,6 +606,7 @@ function goldPage() {
   const operating = sum(list, "operating");
   const scenarioCapital = reports.reduce((total, { row, g }) => total + g.exposure * row.gold.base * rate(selection.scenario), 0);
   return `<div class="kpis">${kpi("黄金交付", fmt(grams) + " 克", rows.length + " 家门店")}${kpi("黄金毛利", compact(gross), fmt(divide(gross, grams)) + " 元/克")}${kpi("经营利润", compact(operating), "已扣库存资金成本")}${kpi("财务口径利润", compact(sum(list, "financial")), "经营利润 + 敞口损益")}</div>` +
+    part("黄金毛利构成","按交付业务拆分，质量成本单列扣减",comparisonBars([["新品毛利",sum(list,"fresh")],["换新毛利",sum(list,"trade")],["质量扣减",-sum(rows.map(r=>r.gold),"quality")],["黄金毛利",gross]])) +
     `<div class="split-grid">${part("克账", "新品与换新使用各自交付克重", table(["门店", "新品克重", "新品单克毛利", "换新交付", "换新单克毛利", "增重系数"], reports.map(({ row, g }) => [esc(storeName(row.store)), fmt(row.gold.newGrams) + " g", money(g.s1), fmt(row.gold.tradeGrams) + " g", money(g.s2), pct(g.addedRatio)])))}
     ${part("损益分账", "黄金及按件贡献与外生金价变动分别列示", pairs([["合并毛利", money(sum(list, "gross"))], ["库存资金成本", money(sum(list, "carry"))], ["经营利润", money(operating)], ["金价敞口损益", signed(sum(list, "capital"), money)], ["财务口径利润", money(sum(list, "financial"))]]))}</div>` +
     part("金价情景", "以各门店期初金价为基准，经营利润保持当前测算值", `
@@ -622,7 +620,8 @@ function riskPage() {
   const rows = riskRows(recordsFor().filter(row => ready(row, "gold", "risk")));
   const { record, report } = rows[0];
   const rating = badge(statusClass(report.grade), report.grade);
-  return (selection.store === "all" ? part("门店风险排序", "优先查看预警等级最高的门店", table(["门店", "风险等级", "年化 ROI", "店型 ROI 达成", "现金安全天数", "安全边际率"], rows.map(({ record: row, report: r }) => [
+  return part("门店风险矩阵","按各项预警阈值着色，灰色为待核实",table(["门店",...report.indicators.map(i=>i.name)],rows.map(({record:r,report:info})=>[esc(storeName(r.store)),...info.indicators.map(item=>badge(item.light,lightValue(item)))]))) +
+    (selection.store === "all" ? part("门店风险排序", "优先查看预警等级最高的门店", table(["门店", "风险等级", "年化 ROI", "店型 ROI 达成", "现金安全天数", "安全边际率"], rows.map(({ record: row, report: r }) => [
       `<button type="button" class="text-button" data-store="${esc(row.store)}">${esc(storeName(row.store))}</button>`, badge(statusClass(r.grade), r.grade), pct(r.roi), pct(r.roiAchievement), fmt(r.cashDays), pct(r.safety)
     ]))) : "") +
     `<div class="split-grid"><section class="card pane"><div class="section-head"><div><h2>${esc(storeName(record.store))}</h2><p>单店风险信号</p></div>${rating}</div>${indicatorList(report.indicators)}
@@ -638,6 +637,7 @@ function competitionPage() {
   const covered = record.competition.coverage >= 90 && record.competition.evidence.trim();
   const verdict = c.cut <= .5 ? "实付接近或已具优势，优先检查牌价可见性。" : c.profitImpact > 0 ? "预计增量覆盖让利成本，可提交审批评审。" : "预计增量不足以覆盖让利，优先评估服务与货品结构。";
   return `<div class="kpis">${kpi("我方实付克价", money(c.ourPaid), "挂牌 + 工费 − 让利")}${kpi("我方实付价差", signed(c.gap, money), "相对竞品 · 元/克")}${kpi("商圈克重份额", pct(c.share), c.shareChange === null ? "缺少完整的商圈估算" : signed(c.shareChange * 100, value => fmt(value) + " pt") + " 较上期")}${kpi("威胁度 TPI", fmt(c.tpi) + " 分", c.level)}</div>` +
+    part("商圈实付克价对比","挂牌价加上工费并扣除让利，单位为元 / 克",comparisonBars([["我方",c.ourPaid],["竞品",c.theirPaid]])) +
     `<div class="split-grid">${part("应战测算", "以当前单克毛利与价格弹性模拟追平对方实付克价", pairs([["价格竞争力 PCI", Number.isFinite(c.pci) ? c.pci.toFixed(3) : "—"], ["竞品回收价高出", signed(c.buybackGap, money) + " / 克"], ["追平所需降幅", money(c.cut) + " / 克"], ["保本销量增幅", c.breakeven === null ? "降价后无法保本或毛利缺失" : pct(c.breakeven)], ["预计销量增幅", pct(c.uplift)], ["预计月毛利影响", signed(c.profitImpact, money)], ["应对投入上限", money(c.budget)]]) + `<p class="callout">${verdict}</p>`)}
     ${part("情报与份额", "商圈分母采用客流、坪效、访谈三法加权", pairs([["证据编号", esc(record.competition.evidence || "待录入")], ["情报覆盖率", pct(rate(record.competition.coverage))], ["客流捕获法 · 45%", fmt(c.estimates[0]) + " 克"], ["坪效反推法 · 35%", fmt(c.estimates[1]) + " 克"], ["访谈归属法 · 20%", fmt(c.estimates[2]) + " 克"]]) +
       (covered ? `<button class="button primary" type="button" data-task="竞品应对" data-title="评估竞品应对方案">登记竞品行动 ${icon("arrow")}</button>` : '<p class="callout">录入证据且情报覆盖率达到 90% 后，可登记竞品行动。</p>'))}</div>`;

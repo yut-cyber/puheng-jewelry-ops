@@ -7,7 +7,7 @@ const context = vm.createContext({
   window:dom, requestAnimationFrame(){}, localStorage:{getItem:()=>null}, assert,
   close:(a,b)=>assert.ok(Math.abs(a-b)<1e-6, a+" != "+b)
 });
-for (const file of ["models","toolkit","app"]) {
+for (const file of ["models","toolkit","insights","app"]) {
   vm.runInContext(readFileSync(__dirname+"/site/"+file+".js","utf8"), context);
 }
 vm.runInContext(`
@@ -16,6 +16,12 @@ vm.runInContext(`
   assert.ok(retailPage().includes("利润模拟"));
   const sample = retail({visits:12000,orders:2640,units:3564,sales:598752,cost:323326.08,
     fixed:107250,variable:57750,area:120,staff:9,inventory:650000});
+  assert.equal(historyFor(recordsFor()).length,6);
+  assert.match(retailPage(),/class="fall"/);
+  assert.match(retailPage(),/class="heat"/);
+  assert.match(reverseProfit(sample,110425.92),/12,000/);
+  assert.match(revenueFlow(sample),/class="revenue"/);
+  assert.doesNotMatch(revenueFlow({...sample,profit:-1}),/class="revenue"/);
   close(sample.unitPrice,168);
   close(sample.attachment,1.35);
   close(sample.profit,110425.92);
