@@ -7,7 +7,7 @@ const context = vm.createContext({
   window:dom, requestAnimationFrame(){}, localStorage:{getItem:()=>null}, assert,
   close:(a,b)=>assert.ok(Math.abs(a-b)<1e-6, a+" != "+b)
 });
-for (const file of ["models","toolkit","insights","management","board","app"]) {
+for (const file of ["models","toolkit","insights","management","board","excel","data-center","app"]) {
   vm.runInContext(readFileSync(__dirname+"/site/"+file+".js","utf8"), context);
 }
 vm.runInContext(`

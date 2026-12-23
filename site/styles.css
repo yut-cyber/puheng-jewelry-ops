@@ -673,3 +673,40 @@ body { font-family:"Segoe UI","PingFang SC","Microsoft YaHei UI",sans-serif; }
   .store-board .store-info {display:flex; align-items:stretch}
   .store-board .store-ranking button {grid-template-columns:116px 1fr 86px 80px}
 }
+
+/* Workbook intake */
+#drop-zone { display:grid;justify-items:center;gap:12px;padding:28px 14px;border:1.5px dashed #a0b8dc;border-radius:15px;background:linear-gradient(150deg,#f3f7ff,#fafcfe);color:#294573;text-align:center }
+#drop-zone>svg { width:32px;height:32px;color:var(--blue-fill) }
+#drop-zone strong {font-size:17px}
+#drop-zone small,.x-tip {color:var(--muted);line-height:1.8}
+#drop-zone.drag { background:#dae9ff;border-color:var(--blue) }
+.x-row,.end-x,.x-controls,.x-bottom {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.x-row,.end-x {justify-content:space-between;margin-top:15px;padding:10px 0}
+.x-row+.x-row {border-top:1px solid var(--stroke);padding-top:20px}
+.x-row .button,#drop-zone .button,#sheet-dialog .button {border-radius:10px}
+#excel-message:not(:empty),.x-note {background:#edf4ff;color:#274d89;padding:12px 16px;border-radius:10px;line-height:1.75;margin:12px 0}
+.batch-help .batch-actions {margin-top:14px}
+#sheet-dialog {width:min(1120px,96vw);max-width:96vw;max-height:92dvh;overflow:auto;padding:0;border-radius:18px}
+#sheet-dialog .dialog-title,.x-bottom {position:sticky;z-index:3;top:0;background:white;padding:18px 24px;border-bottom:1px solid var(--stroke);margin:0}
+.x-bottom {top:auto;bottom:0;justify-content:flex-end;border-top:1px solid var(--stroke);border-bottom:0}
+.x-body {padding:20px 24px;overflow-x:auto}
+.x-controls {align-items:end;margin-bottom:12px}
+.x-controls label {display:grid;gap:5px;font-size:12px;color:var(--muted);max-width:100%}
+.x-controls select,.x-controls input {max-width:min(100%,340px);font-size:14px;color:var(--ink)}
+.x-table .table-wrap,.batch-preview .table-wrap {max-height:40vh;overflow:auto}
+.x-table th {position:sticky;top:0;z-index:1;background:#edf3fb;color:#213e6e}
+.x-table td {padding:6px 10px}
+.x-table td select {max-width:340px}
+.x-preview td {padding:0 2px}
+.x-preview td:first-child,.x-preview th:first-child {position:sticky;left:0;background:#f0f5fc;padding:8px;z-index:1}
+.x-preview th:first-child {z-index:2}
+.x-preview td input,.x-preview td select {width:100%;min-width:125px;border-color:transparent;border-radius:5px}
+.x-preview .bad-row td,.x-preview .bad-row input,.x-preview .bad-row select {background:#fff4ef}
+#x-issues {margin-top:15px}
+.issue-list {max-height:155px;overflow:auto;display:grid;gap:4px;margin-top:6px}
+.issue-list button {padding:7px 10px;text-align:left;background:#fff5eb;border-radius:7px;border:0;font-size:13px}
+.issue-list .bad,#x-error {color:#b03529}
+.issue-list .attention {color:#825b1f}
+#x-error:not(:empty) {position:sticky;bottom:73px;padding:10px 24px;background:#fff1e9;z-index:3}
+#x-paste {width:100%;margin-top:12px}
+@media(max-width:650px){.x-body,#sheet-dialog .dialog-title,.x-bottom {padding:12px}.x-controls label {width:100%}.x-controls select,.x-controls input {width:100%}.x-table .table-wrap {max-height:45vh}.x-bottom .button {padding:9px}.x-row .button-row {gap:6px}}

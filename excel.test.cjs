@@ -1,0 +1,37 @@
+const {readFileSync}=require('fs'),vm=require('vm'),assert=require('assert/strict');
+const ExcelJS=require('./site/vendor/exceljs/dist/exceljs.min.js');
+const dom={addEventListener(){},classList:{add(){},remove(){}}};
+const ctx=vm.createContext({location:{hash:"#data"},document:{querySelector:()=>dom,addEventListener(){}},window:dom,requestAnimationFrame(){},localStorage:{getItem:()=>null},console,ExcelJS,assert,Date});
+for(const file of ["models","toolkit","insights","management","board","excel","data-center","app"])vm.runInContext(readFileSync(__dirname+"/site/"+file+".js","utf8"),ctx);
+const run=s=>vm.runInContext(s,ctx);
+(async()=>{
+for (const kind of ["retail","all","gold","risk","competition","export"]){
+ const wb=run('buildBook(state,"'+kind+'")');
+ const buf=await wb.xlsx.writeBuffer();
+ const w=new ExcelJS.Workbook();
+ await w.xlsx.load(buf,{ignoreNodes:["mergeCells","dataValidations","drawing","hyperlinks","conditionalFormatting"]});
+ assert.equal(w.worksheets[0].name,"月报数据");
+ if(kind!=="export") continue;
+ assert.equal(w.worksheets.length,9);ctx.workbook=w;
+ run(`
+ session={wb:workbook,scope:"actual"};setSource("0");
+ const d=mappedDraft();
+ const batchCheck=checkDraft(newWorkspace(),d);
+ assert.equal(batchCheck.errors.length,0,JSON.stringify(batchCheck.errors.slice(0,1)));
+ assert.equal(batchCheck.estimated,false);
+ assert.equal(batchCheck.next.records.length,18);
+ assert.equal(sheetText(batchCheck.next,"export"),sheetText(state,"export"));
+ assert.equal(workbook.worksheets[1].getCell("G7").result,143145);
+ assert.equal(valueInUnits("16.5",{group:"actual",unit:"元"},true),"165000");
+ assert.equal(valueInUnits("22%",{group:"risk",unit:"%"}),"22");
+ assert.equal(matchColumn("店铺名称"),"门店");
+ assert.equal(matchColumn("开单数"),"actual.orders");
+ assert.equal(matchColumn("销售数量"),"actual.units");
+ assert.equal(matchColumn("实收金额"),"actual.sales");
+ d.rows[0].obj["月份"]="2026-13";
+ d.rows[1].obj["actual.orders"]="bad";
+ assert.equal(checkDraft(newWorkspace(),d).errors.length,2);
+ `);
+}
+console.log("Excel round-trip and validation passed");
+})().catch(e=>{console.error(e.message.slice(0,500),e.stack.split("\n").slice(-6));process.exitCode=1});

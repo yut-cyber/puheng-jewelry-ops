@@ -134,7 +134,7 @@ function render() {
   $("#board-print").innerHTML=icon("export")+" 导出月报";
   $("#store-filter").hidden=home || view==="stores";
   $("#trial-bar").hidden = !trial;
-  $("#trial-bar").innerHTML = trial ? '模拟工作区 · 刷新后清除<button type="button" class="text-button" id="trial-simulate">利润模拟</button><button type="button" class="button" id="end-trial">退出模拟</button>' : "";
+  $("#trial-bar").innerHTML = trial ? (trial.estimated?"估算数据 · ":"")+'模拟工作区 · 刷新后清除<button type="button" class="text-button" id="trial-simulate">利润模拟</button><button type="button" class="button" id="end-trial">退出模拟</button>' : "";
   document.title = sections[view] + " · 珠宝经营管理";
   $("#mode").innerHTML = trial ? "模拟工作区" : `<i></i> ${state.mode === "demo" ? "演示工作区" : "正式工作区"}`;
   $("#store-filter").innerHTML = `<select id="store" aria-label="门店"><option value="all">全部门店</option>${state.stores.map(store => `<option value="${esc(store.id)}">${esc(store.name)}</option>`).join("")}</select>`;
@@ -696,7 +696,7 @@ function monthlyForm(group, data, submitLabel = "保存填报") {
 }
 
 function dataPage() {
-  return headline("数据管理", "批量填报、模拟分析与本地备份") + importPanel() +
+  return headline("数据管理", "月报导入、分析导出与工作区管理") + importPanel() +
     `<div class="split-grid">${part("工作区", state.mode === "demo" ? "当前使用虚构演示数据，可切换到空白的正式工作区。" : "当前使用正式工作区，数据保存在此浏览器中。", `<div class="button-row"><button class="button ${state.mode === "demo" ? "primary" : ""}" type="button" data-mode="live">正式工作区</button><button class="button" type="button" data-mode="demo">演示工作区</button></div>`)}
     ${part("备份与导出", "JSON 备份包含门店、填报和行动。恢复备份会覆盖对应工作区。", `<div class="button-row"><button class="button" type="button" data-export="json">下载 JSON 备份</button><button class="button" type="button" data-export="csv">导出本月指标 CSV</button><button class="button" type="button" id="import-button">恢复备份</button><input id="import-file" type="file" accept=".json,application/json" hidden></div>`)}</div>` +
     part("门店档案", "店型用于风险投资回报基准。", (state.stores.length ? table(["门店", "店型", "录入月份", "操作"], state.stores.map(store => [esc(store.name), esc(store.type), state.records.filter(row => row.store === store.id && ready(row, "actual")).length, `<button class="text-button" type="button" data-edit-store="${esc(store.id)}">编辑</button>`])) : '<p class="notice">正式工作区可从添加第一家门店开始。</p>') + '<button class="button primary" type="button" data-edit-store="">添加门店</button>') +

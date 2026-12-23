@@ -36,14 +36,9 @@ function importPanel() {
     for (const mode of ["live","demo"]) if (localStorage.getItem("puheng-classic-v1-"+mode))
       classic += `<button class="button" data-classic="${mode}">导出原经典版${mode==="live"?"正式":"演示"}备份</button>`;
   } catch {}
-  return part("批量导入与模拟", "每行对应一家门店的一个月份。使用 Excel 填写模板后另存为 CSV UTF-8。",`
-    <div class="batch-actions"><button class="button" data-sheet="retail">零售模板</button><button class="button" data-sheet="all">全模块模板</button>
-    <button class="button" data-sheet="export">导出全部月报</button>
-    ${trial?"":'<button class="button primary" id="choose-csv">选择 CSV 文件</button><input hidden type="file" id="batch-file" accept=".csv,text/csv">'}
-    ${classic}</div>
-    <details class="batch-help"><summary>填报规范与覆盖规则</summary>
-    月份使用 YYYY-MM，店型可填旗舰店、社区店、商场店或商场专柜。同名门店自动匹配，新门店需填店型。百分数填 15 表示 15%。各模块可整组留空，已填写的模块需填齐必填项。同店同月只更新填入的模块，选填项留空保留原值。全部月报覆盖当前工作区所有月份，行动台账请用 JSON 备份。经典版备份可通过下方恢复功能迁移，恢复前请备份当前工作区。</details>
-    <div id="batch-message" role="status"></div>`);
+  return centerPanel()+`<details class="card pane batch-help"><summary>兼容工具 · CSV 与旧版数据迁移</summary><div class="batch-actions">
+    <button class="button" data-sheet="retail">零售 CSV 模板</button><button class="button" data-sheet="all">全模块 CSV 模板</button>
+    <button class="button" data-sheet="export">导出全部月报 CSV</button>${classic}</div></details>`;
 }
 
 function sheetColumns(retailOnly=false) {
@@ -73,7 +68,7 @@ function sheetText(data,mode) {
     return '"'+str.replaceAll('"','""')+'"';
   }).join(",")).join("\r\n")+"\r\n";
 }
-function parseSheet(text) {
+function parseSheet(text,separator=",") {
   if (text.includes("\ufffd")) throw Error("请另存为 CSV UTF-8 后重试。");
   const rows=[];
   let line=[], field="", quoted=false, ended=false;
@@ -84,7 +79,7 @@ function parseSheet(text) {
       if (ch!=='"') field+=ch;
       else if (text[i+1]==='"') {field+='"'; i++;}
       else {quoted=false;ended=true;}
-    } else if (ch==="," || ch==="\n") {
+    } else if (ch===separator || ch==="\n") {
       line.push(field.trim()); field=""; ended=false;
       if (ch==="\n") {if(line.some(Boolean)) rows.push(line); line=[];}
     } else if (ended || (ch==='"' && field)) throw Error("CSV 引号格式有误。");
@@ -151,18 +146,21 @@ function previewBatch(source,batch) {
   const {next,changes,month}=batch;
   const updates=changes.filter(c=>c[2]==="更新").length;
   modal("核对导入数据",`<p>当前为${source.mode==="demo"?"演示":"正式"}工作区。新增 ${changes.length-updates} 份月报，更新 ${updates} 份，新增 ${next.stores.length-source.stores.length} 家门店。</p>
+    ${batch.estimated?'<p class="x-note">包含估算数据，仅可模拟。订单及件数可能经过取整，缺少拆分的费用暂列固定项。</p>':""}
+    ${batch.warnings?.length?`<p class="x-note">${batch.warnings.length} 行有提醒，确认前请核对预览中的差异。</p>`:""}
     <div class="batch-preview">${table(["门店","月份","处理","模块"],changes.map(c=>c.map(esc)))}</div>
     <p class="retail-note">模拟只在当前页面有效，退出后不会写入。正式更新前可先下载原始备份。</p>
-    <button type="button" class="text-button" data-export="json">下载导入前备份</button>
+    <div class="button-row"><button type="button" class="text-button" data-export="json">下载导入前备份</button><button type="button" class="text-button" data-x="recheck">返回预览修改</button></div>
     <label class="batch-option"><input type="radio" name="plan" value="trial" checked> 临时模拟 · 原始数据不变</label>
-    <label class="batch-option"><input type="radio" name="plan" value="write"> 写入当前工作区 · 更新对应模块</label>`,"进入模拟",({plan})=>{
+    ${batch.estimated?"":'<label class="batch-option"><input type="radio" name="plan" value="write"> 写入当前工作区 · 自动备份并更新对应模块</label>'}`,"进入模拟",({plan})=>{
       if (state!==source || trial) throw Error("工作区已变化，请重新导入。");
       if (plan==="trial") {
-        trial={state,selection:{...selection}};
+        trial={state,selection:{...selection},estimated:batch.estimated};
         state=next;
-      } else if (plan==="write") {
-        if (!commit(next,"月报已导入。")) throw Error("未能写入，请检查存储空间或刷新后重试。");
+      } else if (plan==="write" && !batch.estimated) {
+        importCommit(source,next,(batch.file||"批量导入")+" · "+changes.length+" 行");
       } else return false;
+      session=null;
       selection={...selection,month,store:"all"};
       location.hash="overview";
       render();
@@ -170,19 +168,6 @@ function previewBatch(source,batch) {
     });
   $("#dialog-form").onchange=()=>$("#dialog-form .primary").textContent=$("#dialog-form input:checked").value==="trial"?"进入模拟":"确认写入";
 }
-document.addEventListener("change",async event=>{
-  const el=event.target;
-  if (el.id!=="batch-file" || !el.files[0]) return;
-  const file=el.files[0], source=state;
-  el.value="";
-  try {
-    if (file.size>10*1024*1024) throw Error("文件超过 10 MB，请分批导入。");
-    const text=await file.text();
-    if (state!==source || !el.isConnected) return;
-    $("#batch-message").textContent="";
-    previewBatch(source,prepareBatch(source,text));
-  } catch(e) { if ($("#batch-message")) $("#batch-message").textContent=e.message; }
-});
 function closeMenu() {
   $("#sidebar").classList.remove("expanded");
   $("#nav-toggle").setAttribute("aria-expanded","false");
@@ -205,7 +190,7 @@ document.addEventListener("click",event=>{
       location.hash="retail";
     }
   }
-  if (b.id==="choose-csv") $("#batch-file").click();
+
   if (b.dataset.sheet) download("经营月报-"+b.dataset.sheet+".csv",sheetText(state,b.dataset.sheet),"text/csv;charset=utf-8");
   if (b.dataset.classic) download("经典版-"+b.dataset.classic+".json",localStorage.getItem("puheng-classic-v1-"+b.dataset.classic),"application/json");
   if (b.id==="end-trial" && trial) {
