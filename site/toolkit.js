@@ -2,7 +2,7 @@
 
 const models = {
   retail: {
-    code: "R-OEM", name: "零售经营", question: "从进店、成交到毛利与费用，追踪利润变化。", outputs: "经营利润 · 目标偏差 · 经营漏斗",
+    code: "R-OEM", name: "零售经营", question: "销售表现、成本费用与利润归因", outputs: "经营利润 · 目标偏差 · 经营漏斗",
     inputs: ["actual", "target"], required: ["actual"], primary: "actual", source: "零售诊断",
     reference: "经营模型 / 零售经营模型 V1",
     formulas: [
@@ -16,7 +16,7 @@ const models = {
     ]
   },
   gold: {
-    code: "G-OEM", name: "黄金结构", question: "新品、换新和金价各贡献多少？", outputs: "单克毛利 · 损益分账 · 金价情景",
+    code: "G-OEM", name: "黄金结构", question: "新品与换新收益、金价敞口分析", outputs: "单克毛利 · 损益分账 · 金价情景",
     inputs: ["actual", "gold"], required: ["actual", "gold"], primary: "gold", source: "黄金经营",
     reference: "经营结构模型 / 黄金珠宝经营模型 G-OEM V1",
     formulas: [
@@ -27,7 +27,7 @@ const models = {
     ]
   },
   risk: {
-    code: "S-RM", name: "风险运营", question: "资金、现金和人员哪里最紧？", outputs: "年化 ROI · 现金安全 · 保本边际",
+    code: "S-RM", name: "风险运营", question: "资本回报、流动性与人员风险", outputs: "年化 ROI · 现金安全 · 保本边际",
     inputs: ["actual", "gold", "risk"], required: ["actual", "gold", "risk"], primary: "risk", source: "风险监测",
     reference: "风险模型 / 珠宝店铺风险运营模型",
     formulas: [
@@ -38,7 +38,7 @@ const models = {
     ]
   },
   competition: {
-    code: "C-RM", name: "竞品应对", question: "跟价要多卖多少才能保本？", outputs: "实付差价 · 克重份额 · 应战测算",
+    code: "C-RM", name: "竞品应对", question: "价格竞争力与保本销量测算", outputs: "实付差价 · 克重份额 · 应战测算",
     inputs: ["actual", "gold", "competition"], required: ["actual", "gold", "competition"], primary: "competition", source: "竞品应对",
     reference: "竞品竞争模型 / C-RM 应用工具包 V1",
     formulas: [

@@ -49,7 +49,7 @@ select,input:not([type="range"],[type="file"]),textarea { border: 1px solid #ddd
 .button:hover { background: #f7f8fa; border-color: #c8cbd5; }
 .button:active { transform: scale(.975); }
 .button.primary { background: var(--blue-fill); color: #fff; border-color: var(--blue-fill); }
-.button.primary:hover { background: #0064cb; }
+.button.primary:hover { background: #884329; }
 .text-button { border: 0; padding: 0; color: var(--blue); background: transparent; font-weight: 660; display: inline-flex; gap: 5px; align-items: center; font-size: 13px; text-align: left; }
 .text-button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .text-button svg { width: 15px; height: 15px; }
@@ -313,3 +313,77 @@ dialog form > .field + .field { margin-top: 12px; }
   .retail-flow div:nth-child(odd)::before { display:none; }
   .retail-facts span:last-child { margin:0; }
 }
+
+/* Monthly review and metric inspector */
+:root { --ink:#262522; --muted:#706d66; --soft:#f8f7f4; --stroke:#e9e6df; --blue:#955333; --blue-fill:#a35432; --radius:19px; }
+.page-head h1,.catalogue h1 { letter-spacing:-.035em; font-weight:650; }
+.card { border-color:var(--stroke); box-shadow:0 2px 6px #44361e04; }
+.model-steps { background:#eeece7; }
+.model-steps button { font-weight:550; }
+.model-input-choice[aria-pressed=true] { background:#fbf2ea; border-color:#e9d3c4; color:var(--blue); }
+.inspect { text-align:left; width:100%; }
+.inspect .kpi-label { display:flex; align-items:center; justify-content:space-between; }
+.inspect svg,.metric-link svg { color:#948a7c; width:15px; height:15px; transition:transform .22s; }
+.inspect:hover svg { transform:translateX(3px); color:var(--blue); }
+.inspect:hover,.inspect:focus-visible { border-color:#dbc6b6; box-shadow:0 6px 18px #5e411011; }
+.inspect:active { transform:scale(.99); }
+.metric-link,.retail-facts button,.retail-flow button { padding:0; border:0; background:transparent; }
+.metric-link { display:inline-flex; align-items:center; gap:6px; font-weight:620; }
+.metric-link svg { width:13px; height:13px; }
+.metric-link:hover,.retail-facts button:hover { color:var(--blue); }
+.retail-flow { background:#f7f5f1; }
+.retail-flow div { padding:4px; }
+.retail-flow div + div::before { color:#948a7c; pointer-events:none; }
+.retail-flow button { display:grid; padding:14px 3px; gap:4px; border-radius:13px; transition:background .2s; }
+.retail-flow button:hover,.retail-table tr:hover td { background:#fcf8f3; }
+.retail-flow button:hover strong { color:var(--blue); }
+body:has(dialog[open]) { overflow:hidden; }
+dialog.metric-dialog { max-width:min(660px,calc(100vw - 24px)); max-height:90dvh; padding:0; background:#fffefa; border:1px solid #fff9; border-radius:24px; box-shadow:0 24px 96px #271d1540; overscroll-behavior:contain; }
+.metric-dialog::backdrop { background:#231f1a42; backdrop-filter:blur(10px) saturate(.8); }
+#metric-form { padding:26px 30px 0; font-variant-numeric:tabular-nums; }
+.metric-dialog small { color:var(--muted); font-weight:450; }
+.metric-dialog .dialog-title { margin-bottom:18px; }
+.metric-dialog h2 { font-size:24px; margin-top:3px; letter-spacing:-.025em; font-weight:650; }
+.metric-dialog .close { border-radius:50%; background:#f3f1ec; color:#605b53; }
+.calc-formula,.calc-store,.calc-delta,.store-picks button,.calc-impact { display:flex; align-items:center; gap:10px; }
+.calc-formula { background:#f6eee6; color:#82482c; padding:14px 16px; border-radius:13px; font-weight:550; }
+.calc-formula svg { flex-shrink:0; }
+.calc-store { justify-content:space-between; margin:18px 0 8px; font-size:13px; color:var(--muted); }
+.calc-store select { max-width:70%; color:var(--ink); }
+.calc-line { display:grid; grid-template-columns:65px 1fr auto; gap:10px; align-items:center; padding:13px 0; border-bottom:1px solid var(--stroke); font-size:13px; overflow-wrap:anywhere; }
+.calc-line span:nth-child(2) { color:var(--muted); }
+.calc-line b { font-size:16px; font-weight:600; }
+.calc-delta,.calc-impact { justify-content:flex-end; margin-top:10px; font-size:13px; flex-wrap:wrap; }
+.calc-impact { background:#f3f3ef; border-radius:11px; padding:10px; justify-content:center; }
+#metric-note { margin:14px 0; }
+.store-picks { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:8px; }
+.store-picks button { border:1px solid var(--stroke); background:white; padding:12px; border-radius:12px; justify-content:space-between; text-align:left; overflow-wrap:anywhere; }
+.store-picks button:hover { color:var(--blue); background:#fbf5ee; }
+.store-picks svg { width:15px; flex:none; }
+.calc-fields div { display:grid; grid-template-columns:1fr 1.2fr 1.2fr; gap:10px; align-items:center; padding:4px 0; font-size:13px; }
+.calc-fields.single div { grid-template-columns:1fr 1.5fr; }
+.calc-fields b:not(:first-child) { text-align:right; padding-right:10px; }
+.calc-fields input { width:100%; text-align:right; appearance:textfield; }
+.calc-fields input::-webkit-inner-spin-button { appearance:none; }
+.calc-fields summary { cursor:pointer; color:var(--blue); margin:10px 0; font-size:13px; }
+.metric-dialog input:focus-visible,.metric-dialog select:focus-visible { outline:3px solid #d79d7040; outline-offset:0; border-color:#b8724d; }
+.metric-dialog .dialog-actions { position:sticky; bottom:0; background:#fffefaf5; backdrop-filter:blur(12px); padding:15px 0 20px; border-top:1px solid var(--stroke); }
+.metric-dialog .button { border-radius:12px; padding:9px 17px; }
+.metric-dialog .primary { background:#322f2b; }
+.metric-dialog .primary:disabled { opacity:.4; cursor:default; }
+@media(max-width:600px) {
+  #metric-form { padding:18px 16px 0; }
+  .metric-dialog h2 { font-size:21px; }
+  .calc-line { grid-template-columns:1fr auto; gap:3px; }
+  .calc-line span:nth-child(2) { grid-column:1/-1; grid-row:2; font-size:12px; }
+  .calc-formula { padding:11px; font-size:12px; }
+  .calc-fields div { gap:5px; font-size:12px; }
+  .calc-fields input[type=number] { font-size:16px; padding:7px 4px; }
+  .calc-fields small { display:block; }
+  .retail-flow div:last-child { border-color:var(--stroke); }
+}
+
+.metric-dialog .primary,.metric-dialog .primary:hover { border-color:transparent; }
+.metric-dialog .primary:hover { background:#514942; }
+.metric-dialog [data-new-target] { margin-top:12px; }
+.metric-dialog .calc-fields details { margin-bottom:8px; }

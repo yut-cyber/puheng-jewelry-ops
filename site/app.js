@@ -157,10 +157,10 @@ function overview() {
   const worst = risks[0];
   return hero +
     `<section class="kpis" aria-label="本月核心指标">
-      ${kpi("销售额", compact(report.sales), change("sales"))}
-      ${kpi("经营利润", compact(report.profit), change("profit"))}
-      ${kpi("综合毛利率", pct(report.margin), change("margin", true))}
-      ${kpi("成交率", pct(report.conversion), change("conversion", true))}
+      ${metricCard("sales","销售额", compact(report.sales), change("sales"))}
+      ${metricCard("profit","经营利润", compact(report.profit), change("profit"))}
+      ${metricCard("margin","综合毛利率", pct(report.margin), change("margin", true))}
+      ${metricCard("conversion","成交率", pct(report.conversion), change("conversion", true))}
     </section>
     <div class="dashboard-grid">
       <section class="card pane trend-panel">
@@ -325,12 +325,12 @@ function retailMatrix(rows, matched, actual, target, peers, tasks) {
     const edit = action ? `<button type="button" class="text-button" data-edit-task="${esc(action.id)}">${esc(action.title)}</button><small>${esc(action.owner)} · ${esc(action.status)}</small>` : "";
     const add = `<button type="button" class="text-button" data-task="零售诊断" data-target-store="${esc(pick)}" data-retail-key="${key}" data-metric="${label} · 对照月度目标复盘" data-title="核查${label}偏差">＋ 跟进</button>`;
     const a = actual?.[key], t = target?.[key];
-    return [`<b>${label}</b>`, format(a), format(t), retailDelta(a, t, format === pct ? v => fmt(v * 100) + " 个百分点" : format, inverse),
+    return [`<button type="button" class="metric-link" data-inspect="${key}" data-paired>${label} ${icon("input")}</button>`, format(a), format(t), retailDelta(a, t, format === pct ? v => fmt(v * 100) + " 个百分点" : format, inverse),
       t > 0 && Number.isFinite(a) ? retailDelta(a / t, 1, pct, inverse) : "—",
       format(median(valid.map(p => p.actual[key]))),
       valid.length > 1 && valid[0].actual[key] !== valid.at(-1).actual[key] ? `${esc(storeName(worst.store))}<small>${format(worst.actual[key])}</small>` : "—", edit ? edit + add : add];
   });
-  return part("目标与集团对标", `${matched.length} / ${rows.length} 家已填目标 · 实际与目标仅比较已配对门店，未填目标时展示本期实际。差异率按正目标计算。`,
+  return part("经营目标与集团对标", `${matched.length} / ${rows.length} 家已填目标 · 实际与目标仅比较已配对门店，未填目标时展示本期实际。差异率按正目标计算。`,
     table(["指标", "实际", "目标", "差额", "差异率", "集团 P50", "集团极值¹", "本周行动 / 负责人"], content) +
     `<p class="retail-note">集团 P50 为当月各店有效值的中位数。¹ 费用取最高值，其余取最低值，金额受门店规模影响。比率差额按百分点理解。每项优先显示最早到期行动。</p>`, "retail-table");
 }
@@ -353,7 +353,7 @@ function retailSimulation(a) {
   });
   return `<div class="split-grid">` + part("利润模拟", "滑动调整相对变化幅度，未调整项保持不变。仅供试算，不写入实际。",
     `<div class="retail-sliders">${controls}</div><div id="retail-projection" class="callout" aria-live="polite">${scenarioResult(a, {})}</div><button type="button" id="reset-retail" class="text-button">还原实际值</button>`) +
-    part("单项敏感性", "每次只改变一项。实际利润为零或亏损时不列增幅。", table(["指标", "变化", "利润变化", "利润增幅"], effects)) + "</div>";
+    part("单项敏感性分析", "每次只改变一项。实际利润为零或亏损时不列增幅。", table(["指标", "变化", "利润变化", "利润增幅"], effects)) + "</div>";
 }
 
 function updateProjection(reset) {
@@ -391,6 +391,170 @@ function retailDetails(a, paired, target) {
     `<p class="retail-note">— 表示缺少数据或无法计算。可在「录入与目标」补充经营数据。汇总指标需要所有选中门店的相关数据齐全。</p>`;
 }
 
+// Retail indicators are derived from the same monthly inputs as the full form.
+const metricSpecs = {
+  sales: ["销售额", "进店量 × 成交率 × 件单价 × 连带率", "sales visits orders units", a =>
+    [fmt(a.visits), pct(a.conversion), money(a.unitPrice), fmt(a.attachment)].join(" × ")],
+  gross: ["毛利额", "销售额 − 销售成本", "sales cost", a => money(a.sales)+" − "+money(a.cost)],
+  expenses: ["经营费用", "固定费用 + 变动费用", "fixed variable", a => money(a.fixed)+" + "+money(a.variable)],
+  profit: ["经营利润", "毛利额 − 经营费用", "sales cost fixed variable", a => money(a.gross)+" − "+money(a.expenses)],
+  margin: ["毛利率", "毛利额 ÷ 销售额", "sales cost", a => money(a.gross)+" ÷ "+money(a.sales), pct],
+  conversion: ["成交率", "成交单数 ÷ 进店量", "visits orders units", a => fmt(a.orders)+" ÷ "+fmt(a.visits), pct],
+  attachment: ["连带率", "成交件数 ÷ 成交单数", "units orders visits", a => fmt(a.units)+" ÷ "+fmt(a.orders), fmt],
+  unitPrice: ["件单价", "销售额 ÷ 成交件数", "sales units orders", a => money(a.sales)+" ÷ "+fmt(a.units)],
+  atv: ["客单价", "销售额 ÷ 成交单数", "sales orders visits units", a => money(a.sales)+" ÷ "+fmt(a.orders)],
+  visits: ["进店量", "当月去重进店人数", "visits orders", a => fmt(a.visits)+" 人", fmt],
+  orders: ["成交单数", "当月有效成交订单", "orders visits units", a => fmt(a.orders)+" 单", fmt],
+  units: ["成交件数", "当月实际销售件数", "units orders", a => fmt(a.units)+" 件", fmt]
+};
+
+function metricCard(key, label, value, foot) {
+  return `<button type="button" class="kpi card inspect" data-inspect="${key}"><span class="kpi-label">${label} ${icon("arrow")}</span><strong>${value}</strong><span class="kpi-foot">${foot}</span></button>`;
+}
+
+function metricComparison(key, actual, target, comparable = actual) {
+  const [,,,expression, format = money] = metricSpecs[key];
+  const row = (title, data) => `<div class="calc-line"><span>${title}</span><span>${data ? expression(data) : "尚未填报"}</span><b>${data ? format(data[key]) : "—"}</b></div>`;
+  const diff = format === pct ? value => fmt(value * 100) + " 个百分点" : format;
+  return row("实际", actual) + (comparable !== actual ? row("可比实际", comparable) : "") + row("目标", target) +
+    `<div class="calc-delta">实际与目标差额 ${retailDelta(comparable[key], target?.[key], diff, key === "expenses")}</div>`;
+}
+
+function inspectMetric(key, pairedOnly = false) {
+  const [label, formula, fields] = metricSpecs[key];
+  const rows = recordsFor();
+  const paired = rows.filter(row => hasGroup(row, "target"));
+  const scope = pairedOnly && paired.length ? paired : rows;
+  const dialog = $("#dialog");
+  const month = selection.month;
+  let row, dirty = false;
+  dialogReturnFocus = document.activeElement;
+  dialog.classList.add("metric-dialog");
+  dialog.innerHTML = `<form id="metric-form">
+    <div class="dialog-title"><div><small>${esc(month)}　/　零售经营</small><h2 id="dialog-title">${label}核算</h2></div><button type="button" class="close" aria-label="关闭">×</button></div>
+    <div class="calc-formula">${icon("retail")}${formula}</div>
+    <label class="calc-store">核算范围<select id="metric-store">
+      ${scope.length > 1 ? `<option value="">${pairedOnly ? "目标配对门店" : "全部门店"} · ${scope.length} 家</option>` : ""}
+      ${scope.map(r => `<option value="${esc(r.store)}">${esc(storeName(r.store))}</option>`).join("")}</select></label>
+    <div id="metric-result" aria-live="polite"></div>
+    <p id="metric-note" class="retail-note"></p>
+    <div id="metric-inputs"></div>
+    <p id="metric-error" role="alert" class="form-error"></p>
+    <div class="dialog-actions"><button type="button" class="button cancel">关闭</button><button class="button primary" type="submit">保存修改</button></div>
+  </form>`;
+  const form = $("#metric-form"), select = $("#metric-store"), inputs = $("#metric-inputs");
+  const submit = form.querySelector('[type="submit"]');
+  const cancel = form.querySelector(".cancel");
+  const preview = $("#metric-result"), error = $("#metric-error");
+  function paint(addTarget = false) {
+    row = scope.find(r => r.store === select.value);
+    dirty = false;
+    select.disabled = false;
+    cancel.textContent = "关闭";
+    submit.hidden = !row;
+    submit.disabled = true;
+    inputs.innerHTML = "";
+    inputs.className = "";
+    error.textContent = "";
+    if (!row) {
+      const actual = retailSummary(scope);
+      const partial = paired.length && paired.length !== scope.length;
+      preview.innerHTML = metricComparison(key, actual, paired.length ? retailSummary(paired, "target") : null, partial ? retailSummary(paired) : actual);
+      $("#metric-note").textContent = (partial ? `差额仅比较已填目标的 ${paired.length} 家门店。` : "") + "选择门店即可修改本月数据，汇总结果将自动更新。";
+      inputs.innerHTML = `<div class="store-picks">${scope.map(r => `<button type="button" data-pick="${esc(r.store)}">${esc(storeName(r.store))} ${icon("input")}</button>`).join("")}</div>`;
+      return;
+    }
+    const target = hasGroup(row,"target") || addTarget;
+    preview.innerHTML = metricComparison(key,retail(row.actual),hasGroup(row,"target") ? retail(row.target) : null);
+    $("#metric-note").textContent = "修改原始数据即可预览。展示值经四舍五入，核算使用完整精度。" +
+      (key === "sales" ? "销售额按实收录入，成交率、件单价与连带率自动反算。" : "");
+    const keys = addTarget ? retailFields.map(([id]) => id) : fields.split(" ");
+    const extras = retailExtras.filter(([id]) => {
+      const related = ["rent","payroll","marketing","admin"].includes(id) ? keys.includes("fixed") :
+        id === "passing" ? keys.includes("visits") : ["buyers","repeat"].includes(id) && keys.includes("orders");
+      return related && (row.actual[id] !== undefined || (target && row.target[id] !== undefined));
+    });
+    const fieldRow = (id, title, unit, step = .01) => {
+      const cell = group => `<input type="number" aria-label="${group === "actual" ? "实际" : "目标"}${title}" name="${group}-${id}" step="${step}" min="0" max="1000000000000" value="${addTarget && group === "target" ? "" : row[group][id] ?? ""}" ${retailFields.some(([k]) => k === id) ? "required" : ""}>`;
+      return `<div><span>${title}<small> ${unit}</small></span>${cell("actual")}${target ? cell("target") : ""}</div>`;
+    };
+    inputs.className = target ? "calc-fields" : "calc-fields single";
+    inputs.innerHTML = `<div><b>本月数据</b><b>实际</b>${target ? "<b>目标</b>" : ""}</div>` +
+      keys.map(id => fieldRow(...retailFields.find(([k]) => k === id))).join("") +
+      (extras.length ? `<details><summary>关联数据明细</summary>${extras.map(field => fieldRow(...field)).join("")}</details>` : "") +
+      (!target ? '<button type="button" class="text-button" data-new-target>＋ 补录本月目标</button>' : "");
+    if (addTarget) $("#metric-note").textContent = "请填写完整的七项目标数据。未发生的项目填 0。";
+  }
+  function draft() {
+    const next = { ...row };
+    if (!hasGroup(row,"target") && inputs.querySelector('[name="target-sales"]')) next.included = [...row.included,"target"];
+    for (const group of ["actual","target"]) {
+      if (!hasGroup(next, group)) continue;
+      const values = hasGroup(row,group) ? { ...row[group] } : {};
+      for (const input of inputs.querySelectorAll(`input[name^="${group}-"]`)) {
+        const id = input.name.split("-")[1];
+        if (input.value === "") delete values[id];
+        else values[id] = input.valueAsNumber;
+      }
+      if (retailFields.some(([id]) => values[id] === undefined)) throw new Error(group === "actual" ? "请填写完整的实际数据。" : "请填写完整的目标数据。");
+      validateGroup(group, values);
+      next[group] = values;
+    }
+    return next;
+  }
+  function update() {
+    error.textContent = "";
+    submit.disabled = true;
+    try {
+      const next = draft();
+      const a = retail(next.actual);
+      preview.innerHTML = metricComparison(key, a, hasGroup(next,"target") ? retail(next.target) : null) +
+        `<div class="calc-impact">预计经营利润 <b>${money(a.profit)}</b>　较保存前 ${retailDelta(a.profit, retail(row.actual).profit, money)}</div>`;
+      submit.disabled = !dirty || !form.checkValidity();
+      return next;
+    } catch (e) {
+      preview.innerHTML = '<p class="retail-note">数据待核对，暂缓计算。</p>';
+      error.textContent = e.message;
+      if (inputs.querySelector("details") && /费用|会员|路过/.test(e.message)) inputs.querySelector("details").open = true;
+    }
+  }
+  inputs.oninput = () => {
+    dirty = true;
+    select.disabled = true;
+    const addButton = inputs.querySelector("[data-new-target]");
+    if (addButton) addButton.hidden = true;
+    cancel.textContent = "放弃修改";
+    update();
+  };
+  select.onchange = () => paint();
+  inputs.onclick = event => {
+    if (event.target.closest("[data-new-target]")) {
+      paint(true);
+      inputs.querySelector('[name="target-visits"]').focus();
+      return;
+    }
+    const pick = event.target.closest("[data-pick]");
+    if (pick) { select.value = pick.dataset.pick; paint(); }
+  };
+  const close = () => dialog.close();
+  form.querySelector(".close").onclick = cancel.onclick = close;
+  form.onsubmit = event => {
+    event.preventDefault();
+    if (!row || !dirty) return;
+    const next = update();
+    if (!next || submit.disabled) return;
+    if (!state.records.includes(row)) { error.textContent = "数据已更新，请重新打开核算窗口。"; return; }
+    if (commit({ ...state, records:state.records.map(r => r === row ? next : r) }, "本月数据已保存，经营指标已更新。")) close();
+    else error.textContent = "保存未完成，请核对本地存储权限或其他窗口中的修改。";
+  };
+  dialog.addEventListener("close", () => {
+    dialog.classList.remove("metric-dialog");
+    if (!dialogReturnFocus?.isConnected) document.querySelector(`[data-inspect="${key}"]`)?.focus({preventScroll:true});
+  }, {once:true});
+  paint();
+  dialog.showModal();
+}
+
 function retailPage() {
   const rows = recordsFor();
   const peers = recordsFor(selection.month, "all").map(row => ({ ...row, actual: retail(row.actual) }));
@@ -416,16 +580,16 @@ function retailPage() {
   };
   const last = previous(1), year = previous(12);
   const trend = key => `环比 ${retailDelta(a[key], last?.[key], compact, key === "expenses")} · 同比 ${retailDelta(a[key], year?.[key], compact, key === "expenses")}`;
-  return `<div class="kpis">${kpi("销售额", compact(a.sales), trend("sales"))}${kpi("毛利额", compact(a.gross), "毛利率 " + pct(a.margin) + " · 成本 " + compact(a.cost))}${kpi("费用合计", compact(a.expenses), "费用率 " + pct(a.expenseRate))}${kpi("经营利润", compact(a.profit), "利润率 " + pct(a.profitRate))}</div>` +
-    part("从进店到利润", `${esc(selection.month)} · ${esc(currentStore()?.name ?? rows.length + " 家门店")} · 同比、环比为同店金额变化`,
-      `<div class="retail-flow">${flow.map(([key,label,format]) => `<div><span>${label}</span><strong>${format(a[key])}</strong></div>`).join("")}</div>
-      <div class="retail-facts"><span>成交 <b>${fmt(a.orders)} 单</b></span><span>售出 <b>${fmt(a.units)} 件</b></span><span>客单价 <b>${money(a.atv)}</b></span><span>毛利 ${compact(a.gross)} − 费用 ${compact(a.expenses)} = <b>${compact(a.profit)}</b></span></div>`) +
+  return `<div class="kpis">${metricCard("sales","销售额", compact(a.sales), trend("sales"))}${metricCard("gross","毛利额", compact(a.gross), "毛利率 " + pct(a.margin) + " · 成本 " + compact(a.cost))}${metricCard("expenses","费用合计", compact(a.expenses), "费用率 " + pct(a.expenseRate))}${metricCard("profit","经营利润", compact(a.profit), "利润率 " + pct(a.profitRate))}</div>` +
+    part("销售构成与利润核算", `${esc(selection.month)} · ${esc(currentStore()?.name ?? rows.length + " 家门店")} · 点击指标查看并调整本月数据`,
+      `<div class="retail-flow">${flow.map(([key,label,format]) => `<div><button type="button" data-inspect="${key}"><span>${label}</span><strong>${format(a[key])}</strong></button></div>`).join("")}</div>
+      <div class="retail-facts"><button type="button" data-inspect="orders">成交 <b>${fmt(a.orders)} 单</b></button><button type="button" data-inspect="units">售出 <b>${fmt(a.units)} 件</b></button><button type="button" data-inspect="atv">客单价 <b>${money(a.atv)}</b></button><span>毛利 ${compact(a.gross)} − 费用 ${compact(a.expenses)} = <b>${compact(a.profit)}</b></span></div>`) +
     retailMatrix(rows, matched, matchedActual, t, peers, tasks) +
     `<div class="split-grid">${part("利润差异拆解", "按客流、成交、件单价、连带率、毛利率、费用顺序替换", matched.length ? `
       <div class="bridge">${gap.map(item => `<div><span>${item.label}</span><div class="bar-rail"><i style="width:${Math.abs(item.value) / scale * 100}%" class="${item.value < 0 ? "loss" : ""}"></i></div><strong class="${item.value < 0 ? "negative" : "positive"}">${signed(item.value, money)}</strong></div>`).join("")}</div>
       ${leader.value < -.01 ? `<div class="callout">优先核查 <strong>${leader.label}</strong>，对利润缺口的影响最大。 <button class="text-button" type="button" data-task="零售诊断" data-target-store="${esc(priorityStore.store)}" data-metric="${leader.label} · 核查差异" data-title="核查${leader.label}偏差">创建行动 ${icon("arrow")}</button></div>` : ""}` : '<p class="notice">录入同月目标后生成贡献拆解。</p>')}
 
-    ${part("利润核对", "仅统计同月已录入目标的门店", t ? pairs([["对比门店", matched.length + " 家"], ["目标利润", money(t.profit)], ["实际利润", money(matchedActual.profit)], ["实际减目标", retailDelta(matchedActual.profit, t.profit, money)], ["贡献合计", signed(sum(gap, "value"), money)]]) : stepButton("input","补录目标"))}</div>` +
+    ${part("利润差额核对", "仅统计同月已录入目标的门店", t ? pairs([["对比门店", matched.length + " 家"], ["目标利润", money(t.profit)], ["实际利润", money(matchedActual.profit)], ["实际减目标", retailDelta(matchedActual.profit, t.profit, money)], ["贡献合计", signed(sum(gap, "value"), money)]]) : stepButton("input","补录目标"))}</div>` +
     part("门店对标", "集团门店按当月经营利润降序排列，点击店名查看单店。", table(["门店", ...retailMetrics.map(m => m[1]), "利润差额"],
       peers.sort((x,y) => y.actual.profit - x.actual.profit).map(row => [
         `<button type="button" class="text-button" data-store="${esc(row.store)}">${esc(storeName(row.store))}</button>`,
@@ -702,6 +866,7 @@ document.addEventListener("click", event => {
   const button = event.target.closest("button");
   if (!button) return;
   const { go, store, series, tab, task, editTask, editStore, mode, export: format } = button.dataset;
+  if (button.dataset.inspect) { inspectMetric(button.dataset.inspect, button.hasAttribute("data-paired")); return; }
   if (button.dataset.modelStep || button.dataset.modelGroup) {
     if (button.dataset.modelStep) {
       selection.modelStep = button.dataset.modelStep;
