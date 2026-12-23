@@ -284,24 +284,156 @@ const ready = (record, ...groups) => groups.every(group => hasGroup(record, grou
 function focusStore(prompt) {
   return part("选择门店", prompt, `<div class="store-choices">${state.stores.map(store => `<button class="store-choice" type="button" data-store="${esc(store.id)}"><span>${esc(store.name)}<small>${esc(store.type)}</small></span>${icon("arrow")}</button>`).join("")}</div>`);
 }
+const retailLevers = [
+  ["visits", "进店量", fmt], ["conversion", "成交率", pct], ["unitPrice", "件单价", money],
+  ["attachment", "连带率", fmt], ["margin", "毛利率", pct], ["expenses", "费用", money, true]
+];
+const retailMetrics = [...retailLevers, ["sales", "销售额", money], ["gross", "毛利额", money], ["profit", "经营利润", money]];
+
+function retailSummary(rows, group = "actual") {
+  const inputs = rows.map(row => {
+    const input = row[group];
+    if (group === "actual" && input.inventory === undefined && hasGroup(row, "risk")) {
+      return { ...input, inventory: row.risk.averageStock };
+    }
+    return input;
+  });
+  const fields = [...retailFields, ...retailExtras].filter(([key]) => inputs.every(input => Number.isFinite(input[key])));
+  return retail(Object.fromEntries(fields.map(([key]) => [key, sum(inputs, key)])));
+}
+
+function median(values) {
+  const sorted = values.filter(Number.isFinite).sort((a,b) => a-b);
+  const half = sorted.length / 2;
+  if (!sorted.length) return null;
+  return sorted.length % 2 ? sorted[Math.floor(half)] : (sorted[half-1] + sorted[half]) / 2;
+}
+
+function retailDelta(value, target, format, inverse = false) {
+  if (!Number.isFinite(value) || !Number.isFinite(target)) return "—";
+  const diff = Math.abs(value - target) < 1e-9 ? 0 : value - target;
+  const color = !diff ? "" : (inverse ? diff < 0 : diff > 0) ? "positive" : "negative";
+  return `<span class="${color}">${signed(diff, format)}</span>`;
+}
+
+function retailMatrix(rows, matched, actual, target, peers, tasks) {
+  const content = retailMetrics.map(([key, label, format, inverse]) => {
+    const valid = peers.filter(p => Number.isFinite(p.actual[key]));
+    const worst = valid.sort((a,b) => (inverse ? -1 : 1) * (a.actual[key] - b.actual[key]))[0];
+    const pick = currentStore()?.id ?? worst?.store ?? rows[0].store;
+    const action = tasks.find(task => task.retailKey === key || (!task.retailKey && task.metric.startsWith(label)));
+    const edit = action ? `<button type="button" class="text-button" data-edit-task="${esc(action.id)}">${esc(action.title)}</button><small>${esc(action.owner)} · ${esc(action.status)}</small>` : "";
+    const add = `<button type="button" class="text-button" data-task="零售诊断" data-target-store="${esc(pick)}" data-retail-key="${key}" data-metric="${label} · 对照月度目标复盘" data-title="核查${label}偏差">＋ 跟进</button>`;
+    const a = actual?.[key], t = target?.[key];
+    return [`<b>${label}</b>`, format(a), format(t), retailDelta(a, t, format === pct ? v => fmt(v * 100) + " 个百分点" : format, inverse),
+      t > 0 && Number.isFinite(a) ? retailDelta(a / t, 1, pct, inverse) : "—",
+      format(median(valid.map(p => p.actual[key]))),
+      valid.length > 1 && valid[0].actual[key] !== valid.at(-1).actual[key] ? `${esc(storeName(worst.store))}<small>${format(worst.actual[key])}</small>` : "—", edit ? edit + add : add];
+  });
+  return part("目标与集团对标", `${matched.length} / ${rows.length} 家已填目标 · 实际与目标仅比较已配对门店，未填目标时展示本期实际。差异率按正目标计算。`,
+    table(["指标", "实际", "目标", "差额", "差异率", "集团 P50", "集团极值¹", "本周行动 / 负责人"], content) +
+    `<p class="retail-note">集团 P50 为当月各店有效值的中位数。¹ 费用取最高值，其余取最低值，金额受门店规模影响。比率差额按百分点理解。每项优先显示最早到期行动。</p>`, "retail-table");
+}
+
+function scenarioResult(a, changes) {
+  const next = retailScenario(a, changes);
+  if (!next) return "请确保成交率、毛利率不超过 100%，连带率不低于 1。";
+  return `预计销售额 ${compact(next.sales)} · 毛利额 ${compact(next.gross)}<br>预计利润 <strong>${money(next.profit)}</strong>　${retailDelta(next.profit, a.profit, money)}`;
+}
+
+function retailSimulation(a) {
+  if (!a.sales) return part("利润模拟", "当月无销售额，暂时无法按比例模拟。", "");
+  const controls = retailLevers.map(([key,label]) =>
+    `<label>${label}<input type="range" data-lever="${key}" min="-20" max="20" step="1" value="0"><output>0%</output></label>`).join("");
+  const effects = retailLevers.map(([key,label]) => {
+    const change = key === "expenses" ? -5 : 5;
+    const next = retailScenario(a, { [key]: change });
+    return [label, change > 0 ? "+5%" : "−5%", next ? retailDelta(next.profit, a.profit, money) : "超出范围",
+      next && a.profit > 0 ? signed((next.profit - a.profit) / a.profit, pct) : "—"];
+  });
+  return `<div class="split-grid">` + part("利润模拟", "滑动调整相对变化幅度，未调整项保持不变。仅供试算，不写入实际。",
+    `<div class="retail-sliders">${controls}</div><div id="retail-projection" class="callout" aria-live="polite">${scenarioResult(a, {})}</div><button type="button" id="reset-retail" class="text-button">还原实际值</button>`) +
+    part("单项敏感性", "每次只改变一项。实际利润为零或亏损时不列增幅。", table(["指标", "变化", "利润变化", "利润增幅"], effects)) + "</div>";
+}
+
+function updateProjection(reset) {
+  const changes = {};
+  for (const input of document.querySelectorAll("[data-lever]")) {
+    if (reset) input.value = 0;
+    changes[input.dataset.lever] = +input.value;
+    input.nextElementSibling.textContent = signed(+input.value, fmt) + "%";
+  }
+  $("#retail-projection").innerHTML = scenarioResult(retailSummary(recordsFor()), changes);
+}
+document.addEventListener("input", event => {
+  if (event.target.dataset.lever) updateProjection(false);
+});
+document.addEventListener("click", event => {
+  if (event.target.id === "reset-retail") updateProjection(true);
+});
+
+const retailSupplement = [
+  ["orders","成交单数",fmt], ["units","成交件数",fmt], ["atv","客单价",money], ["cost","销售成本",money],
+  ["fixed","固定费用",money], ["variable","变动费用",money], ["expenseRate","费用率",pct], ["profitRate","利润率",pct],
+  ["entry","入店率",pct], ["repurchase","复购率",pct], ["density","坪效",money], ["staffGross","人均毛利",money],
+  ["turnover","库存周转天数",fmt], ["breakeven","保本销售额",money], ["safety","安全边际率",pct],
+  ["rentRate","租金率",pct], ["payrollRate","人事率",pct], ["marketingRate","营销率",pct], ["adminRate","管理率",pct]
+];
+
+function retailDetails(a, paired, target) {
+  return `<div class="split-grid">` + part("费用构成", "固定与变动费用相加。按用途拆分的费率以销售额为分母。",
+    pairs([["固定费用", money(a.fixed)], ["变动费用", money(a.variable)], ["费用率", pct(a.expenseRate)],
+      ["租金率", pct(a.rentRate)], ["人事率", pct(a.payrollRate)], ["营销率", pct(a.marketingRate)], ["管理率", pct(a.adminRate)]])) +
+    part("经营效率与保本", "沿用零售计算器的 30 天周转口径，保本销售额按固定费用 ÷ 毛利率计算。",
+      pairs([["入店率", pct(a.entry)], ["复购率（按店汇总）", pct(a.repurchase)], ["月坪效 / ㎡", money(a.density)],
+        ["月人均毛利", money(a.staffGross)], ["库存周转天数", fmt(a.turnover)], ["保本销售额", money(a.breakeven)], ["安全边际率", pct(a.safety)]])) +
+    `</div>` + (target ? `<details class="card pane retail-extra"><summary>查看成交、费用与效率的目标明细</summary>${table(["指标", "配对门店实际", "目标"], retailSupplement.map(([key,label,format]) => [label, format(paired[key]), format(target[key])]))}</details>` : "") +
+    `<p class="retail-note">— 表示缺少数据或无法计算。可在「录入与目标」补充经营数据。汇总指标需要所有选中门店的相关数据齐全。</p>`;
+}
+
 function retailPage() {
   const rows = recordsFor();
-  const a = aggregate(rows, "actual");
+  const peers = recordsFor(selection.month, "all").map(row => ({ ...row, actual: retail(row.actual) }));
+  const tasks = filteredTasks().filter(task => task.source === models.retail.source);
   const matched = rows.filter(row => hasGroup(row, "target"));
-  const t = aggregate(matched, "target");
-  const matchedActual = aggregate(matched, "actual");
-  const gap = retailGap(matchedActual, t);
+  const a = retailSummary(rows);
+  const t = matched.length ? retailSummary(matched, "target") : null;
+  const matchedActual = matched.length ? retailSummary(matched) : a;
+  const gap = t ? retailGap(matchedActual, t) : [];
   const scale = Math.max(...gap.map(item => Math.abs(item.value)), 1);
   const leader = gap.slice().sort((left, right) => left.value - right.value)[0];
-  return `<div class="kpis">${kpi("实际经营利润", compact(a.profit), "销售额 × 毛利率 − 费用")}${kpi("目标经营利润", matched.length ? compact(t.profit) : "—", matched.length + " 家已填报目标")}${kpi("利润差额", matched.length ? signed(matchedActual.profit - t.profit, compact) : "—", "已填目标门店 · 实际减目标")}${kpi("客单价", money(a.atv), "件单价 × 连带率")}</div>` +
+
+  const priorityStore = leader && matched.slice().sort((left, right) => {
+    const impact = row => retailGap(retail(row.actual), retail(row.target)).find(item => item.label === leader.label)?.value ?? 0;
+    return impact(left) - impact(right);
+  })[0];
+  const flow = retailLevers.slice(0,4).concat([["sales","销售额",compact]]);
+  const previous = offset => {
+    const records = recordsFor(previousMonth(selection.month, offset));
+    const ids = new Set(rows.map(row => row.store));
+    const aligned = records.filter(row => ids.has(row.store));
+    return aligned.length === rows.length ? retailSummary(aligned) : null;
+  };
+  const last = previous(1), year = previous(12);
+  const trend = key => `环比 ${retailDelta(a[key], last?.[key], compact, key === "expenses")} · 同比 ${retailDelta(a[key], year?.[key], compact, key === "expenses")}`;
+  return `<div class="kpis">${kpi("销售额", compact(a.sales), trend("sales"))}${kpi("毛利额", compact(a.gross), "毛利率 " + pct(a.margin) + " · 成本 " + compact(a.cost))}${kpi("费用合计", compact(a.expenses), "费用率 " + pct(a.expenseRate))}${kpi("经营利润", compact(a.profit), "利润率 " + pct(a.profitRate))}</div>` +
+    part("从进店到利润", `${esc(selection.month)} · ${esc(currentStore()?.name ?? rows.length + " 家门店")} · 同比、环比为同店金额变化`,
+      `<div class="retail-flow">${flow.map(([key,label,format]) => `<div><span>${label}</span><strong>${format(a[key])}</strong></div>`).join("")}</div>
+      <div class="retail-facts"><span>成交 <b>${fmt(a.orders)} 单</b></span><span>售出 <b>${fmt(a.units)} 件</b></span><span>客单价 <b>${money(a.atv)}</b></span><span>毛利 ${compact(a.gross)} − 费用 ${compact(a.expenses)} = <b>${compact(a.profit)}</b></span></div>`) +
+    retailMatrix(rows, matched, matchedActual, t, peers, tasks) +
     `<div class="split-grid">${part("利润差异拆解", "按客流、成交、件单价、连带率、毛利率、费用顺序替换", matched.length ? `
       <div class="bridge">${gap.map(item => `<div><span>${item.label}</span><div class="bar-rail"><i style="width:${Math.abs(item.value) / scale * 100}%" class="${item.value < 0 ? "loss" : ""}"></i></div><strong class="${item.value < 0 ? "negative" : "positive"}">${signed(item.value, money)}</strong></div>`).join("")}</div>
-      ${leader.value < -.01 ? `<div class="callout">优先核查 <strong>${leader.label}</strong>，对利润缺口的影响最大。 <button class="text-button" type="button" data-task="零售诊断" data-title="核查${leader.label}偏差">创建行动 ${icon("arrow")}</button></div>` : ""}` : '<p class="notice">录入同月目标后生成贡献拆解。</p>')}
-    ${part("经营漏斗", "以成交单数和成交件数分别计量", pairs([["进店量", fmt(a.visits) + " 人"], ["成交单数", fmt(a.orders) + " 单"], ["成交率", pct(a.conversion)], ["件单价", money(a.unitPrice)], ["连带率", fmt(a.attachment)], ["费用合计", money(a.expenses)]]))}</div>` +
-    part("门店对标", "按同月实际经营利润展示", table(["门店", "销售额", "成交率", "毛利率", "经营利润", "目标差额"], rows.map(row => {
-      const actual = retail(row.actual);
-      return [`<button type="button" class="text-button" data-store="${esc(row.store)}">${esc(storeName(row.store))}</button>`, money(actual.sales), pct(actual.conversion), pct(actual.margin), money(actual.profit), hasGroup(row, "target") ? signed(actual.profit - retail(row.target).profit, money) : "—"];
-    })));
+      ${leader.value < -.01 ? `<div class="callout">优先核查 <strong>${leader.label}</strong>，对利润缺口的影响最大。 <button class="text-button" type="button" data-task="零售诊断" data-target-store="${esc(priorityStore.store)}" data-metric="${leader.label} · 核查差异" data-title="核查${leader.label}偏差">创建行动 ${icon("arrow")}</button></div>` : ""}` : '<p class="notice">录入同月目标后生成贡献拆解。</p>')}
+
+    ${part("利润核对", "仅统计同月已录入目标的门店", t ? pairs([["对比门店", matched.length + " 家"], ["目标利润", money(t.profit)], ["实际利润", money(matchedActual.profit)], ["实际减目标", retailDelta(matchedActual.profit, t.profit, money)], ["贡献合计", signed(sum(gap, "value"), money)]]) : stepButton("input","补录目标"))}</div>` +
+    part("门店对标", "集团门店按当月经营利润降序排列，点击店名查看单店。", table(["门店", ...retailMetrics.map(m => m[1]), "利润差额"],
+      peers.sort((x,y) => y.actual.profit - x.actual.profit).map(row => [
+        `<button type="button" class="text-button" data-store="${esc(row.store)}">${esc(storeName(row.store))}</button>`,
+        ...retailMetrics.map(([key,,format]) => format(row.actual[key])),
+        hasGroup(row,"target") ? retailDelta(row.actual.profit, retail(row.target).profit, money) : "—"
+      ])), "retail-table") +
+    retailDetails(a, matchedActual, t) + retailSimulation(a) +
+    part("本月改善行动", "点击行动名称更新责任人、截止日期和验证结果。", tasks.length ? taskTable(tasks) : '<p class="notice">在上方目标对标表中选择指标，登记本周行动。</p>');
 }
 
 function goldPage() {
@@ -390,6 +522,9 @@ function inputPage() {
 function monthlyForm(group, data, submitLabel = "保存填报") {
   const [tabName, fields] = fieldGroups[group];
   return `<form id="monthly-form" data-group="${group}"><div class="form-grid">${fieldsHTML(fields, data[group])}
+    ${["actual", "target"].includes(group) ? `<details class="wide retail-extra"><summary>补充经营数据 · 选填</summary>
+      <p>没有数据请留空。实际库存留空时沿用风险模块的平均库存。四项用途费用属于已填费用，不重复计入。</p>
+      <div class="form-grid">${fieldsHTML(retailExtras, data[group]).replaceAll('value="undefined"', 'value=""').replaceAll(' required', '')}</div></details>` : ""}
     ${group === "competition" ? `<label class="field wide"><span>情报证据编号</span><input name="evidence" maxlength="250" value="${esc(data.competition.evidence)}" placeholder="价牌、公开活动页或授权询价记录编号"></label>` : ""}
     </div><div class="form-footer"><p>${tabName}${["risk", "competition"].includes(group) ? " · 评分 1 为低、5 为高" : ""}</p><button class="button primary" type="submit">${submitLabel}</button></div></form>`;
 }
@@ -407,7 +542,15 @@ function validateGroup(group, values) {
     if (!Number.isFinite(value) || value < min || value > max || (step === 1 && !Number.isInteger(value))) throw new Error(`${label}超出有效范围。`);
   }
   if (["actual", "target"].includes(group)) {
-    const { visits, orders, units, sales } = values;
+    const { visits, orders, units, sales, passing, buyers, repeat } = values;
+    for (const [key, label, , step] of retailExtras) {
+      const value = values[key];
+      if (value !== undefined && (!Number.isFinite(value) || value < 0 || value > 1e12 || (step === 1 && !Number.isInteger(value)))) throw new Error(label + "超出有效范围。");
+    }
+    if (passing < visits || buyers > orders || (repeat !== undefined && !(repeat <= buyers))) throw new Error("请核对路过量、购买会员与复购会员人数。");
+    const categories = ["rent", "payroll", "marketing", "admin"].map(k => values[k]).filter(Number.isFinite);
+    const difference = categories.reduce((a,b) => a+b, 0) - values.fixed - values.variable;
+    if (difference > .001 || (categories.length === 4 && difference < -.001)) throw new Error("请核对费用分类，四项填齐时须与费用合计一致。");
     if (orders > visits || units < orders || (sales > 0 && (!orders || !units)) || (!orders && units)) throw new Error("请核对进店量、成交单数、成交件数和销售额。");
   }
   if (group === "gold" && values.creditGrams > values.tradeGrams) throw new Error("抵扣克重须小于或等于换新交付克重。");
@@ -477,7 +620,7 @@ function storeModal(id) {
 function taskModal(existing, preset = {}) {
   if (!state.stores.length) { notify("请先添加门店。"); location.hash = "data"; return; }
   const task = existing ?? {
-    source: preset.source, title: preset.title ?? "", store: preset.store ?? currentStore()?.id ?? state.stores[0].id, month: selection.month,
+    retailKey: preset.retailKey, source: preset.source, title: preset.title ?? "", store: preset.store ?? currentStore()?.id ?? state.stores[0].id, month: selection.month,
     owner: "", due: liveMonth() + "-28", metric: preset.metric ?? "", result: "", status: statuses[0]
   };
   modal(existing ? "更新行动" : "新建行动", `<div class="form-grid dialog-grid">
@@ -490,7 +633,7 @@ function taskModal(existing, preset = {}) {
     <label class="field wide">状态<select name="status">${statuses.map(status => `<option ${attrSelected(status, task.status)}>${status}</option>`).join("")}</select></label>
     <label class="field wide">效果回填<textarea name="result" maxlength="1200" rows="3" placeholder="填写实际指标、对照结果和后续动作">${esc(task.result)}</textarea></label>
     </div>`, "保存行动", form => {
-    const next = { id: existing?.id ?? newId(), source: task.source, ...form, title: form.title.trim(), owner: form.owner.trim(), metric: form.metric.trim(), result: form.result.trim() };
+    const next = { id: existing?.id ?? newId(), retailKey: task.retailKey, source: task.source, ...form, title: form.title.trim(), owner: form.owner.trim(), metric: form.metric.trim(), result: form.result.trim() };
     if (!next.title || !next.owner || !next.metric || !monthValid(next.month) || !validDate(next.due)) throw new Error("请完整填写行动、负责人、截止日期和验证指标。");
     if (next.status === "已验证" && !next.result) throw new Error("标记为已验证前，请填写实际效果。");
     if (next.source === "竞品应对" && (!existing || existing.store !== next.store || existing.month !== next.month)) {
@@ -517,9 +660,11 @@ function exportCsv() {
     const safe = typeof value === "string" && /^\s*[=+@-]/.test(text) ? "'" + text : text;
     return '"' + safe.replaceAll('"', '""') + '"';
   };
-  const data = [["门店", "月份", ...retailFields.map(([, label]) => label), "经营利润"], ...rows.map(row => [
-    storeName(row.store), row.month, ...retailFields.map(([key]) => row.actual[key]), retail(row.actual).profit
-  ])].map(row => row.map(csvCell).join(",")).join("\r\n");
+  const columns = [...retailFields, ...retailExtras, ...[...retailMetrics, ...retailSupplement].filter(([key]) => !retailFields.some(([id]) => id === key))];
+  const data = [["门店", "月份", ...columns.map(([, label, format]) => label + (format === pct ? "(%)" : ""))], ...rows.map(row => {
+    const values = retailSummary([row]);
+    return [storeName(row.store), row.month, ...columns.map(([key,,format]) => format === pct && Number.isFinite(values[key]) ? values[key] * 100 : values[key])];
+  })].map(row => row.map(csvCell).join(",")).join("\r\n");
   download("黄金珠宝经营模型-" + selection.month + ".csv", "\ufeff" + data, "text/csv;charset=utf-8");
 }
 document.addEventListener("change", async event => {
@@ -558,7 +703,10 @@ document.addEventListener("click", event => {
   if (!button) return;
   const { go, store, series, tab, task, editTask, editStore, mode, export: format } = button.dataset;
   if (button.dataset.modelStep || button.dataset.modelGroup) {
-    if (button.dataset.modelStep) selection.modelStep = button.dataset.modelStep;
+    if (button.dataset.modelStep) {
+      selection.modelStep = button.dataset.modelStep;
+      if (activePage() === "retail") window.scrollTo(0, 0);
+    }
     if (button.dataset.modelGroup) selection.modelGroup = button.dataset.modelGroup;
     render();
     const key = button.dataset.modelGroup ? "model-group" : "model-step";
@@ -567,10 +715,10 @@ document.addEventListener("click", event => {
     return;
   }
   if (go) location.hash = go;
-  if (store) { selection.store = store; render(); }
+  if (store) { selection.store = store; render(); if (activePage() === "retail") window.scrollTo(0, 0); }
   if (series) { selection.series = series; render(); $("#page").querySelector('[data-series="' + series + '"]').focus(); }
   if (tab) { selection.tab = tab; render(); $("#page").querySelector('[data-tab="' + tab + '"]').focus(); }
-  if (task) taskModal(undefined, { source: task, metric: button.dataset.metric, title: button.dataset.title, store: button.dataset.targetStore });
+  if (task) taskModal(undefined, { retailKey: button.dataset.retailKey, source: task, metric: button.dataset.metric, title: button.dataset.title, store: button.dataset.targetStore });
   if (editTask) taskModal(state.tasks.find(item => item.id === editTask));
   if (editStore !== undefined) storeModal(editStore);
   if (mode && mode !== state.mode && commit(load(mode), mode === "demo" ? "已切换至演示工作区。" : "已切换至正式工作区。")) {
@@ -587,6 +735,9 @@ document.addEventListener("submit", event => {
   const entries = new FormData(event.target);
   const group = event.target.dataset.group;
   const data = Object.fromEntries(fieldGroups[group][1].map(([key]) => [key, +entries.get(key)]));
+  if (["actual", "target"].includes(group)) {
+    for (const [key] of retailExtras) if (entries.get(key)) data[key] = Number(entries.get(key));
+  }
   if (group === "competition") data.evidence = entries.get("evidence").trim();
   try {
     validateGroup(group, data);
@@ -612,12 +763,12 @@ $("#dialog").addEventListener("close", () => {
   if (dialogReturnFocus?.isConnected) dialogReturnFocus.focus();
 });
 window.addEventListener("hashchange", () => {
-  selection.modelStep = "input";
+  selection.modelStep = activePage() === "retail" ? "result" : "input";
   selection.modelGroup = null;
   if (activePage() === "input") selection.tab = "actual";
   render();
   window.scrollTo(0, 0);
 });
 state = load(selectedMode);
-selection = { modelStep: "input", modelGroup: null, store: "all", month: initialMonth(), series: "sales", tab: "actual", actionFilter: "all", scenario: 0 };
+selection = { modelStep: activePage() === "retail" ? "result" : "input", modelGroup: null, store: "all", month: initialMonth(), series: "sales", tab: "actual", actionFilter: "all", scenario: 0 };
 render();

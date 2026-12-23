@@ -2,7 +2,7 @@
 
 // Percent inputs are displayed as 0–100. Rates returned by formulas are fractions.
 const rate = value => value / 100;
-const divide = (numerator, denominator) => denominator > 0 ? numerator / denominator : null;
+const divide = (numerator, denominator) => Number.isFinite(numerator) && denominator > 0 ? numerator / denominator : null;
 const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0);
 const daysIn = month => new Date(+month.slice(0, 4), +month.slice(5, 7), 0).getDate();
 
@@ -10,6 +10,11 @@ const retailFields = [
   ["visits", "进店量", "人", 1], ["orders", "成交单数", "单", 1], ["units", "成交件数", "件", 1],
   ["sales", "销售额", "元"], ["cost", "销售成本", "元"], ["fixed", "固定费用", "元"],
   ["variable", "变动费用", "元"]
+];
+const retailExtras = [
+  ["passing", "路过量", "人", 1], ["buyers", "购买会员", "人", 1], ["repeat", "复购会员", "人", 1],
+  ["area", "营业面积", "㎡"], ["staff", "在岗人数", "人", 1], ["inventory", "平均库存成本", "元"],
+  ["rent", "租金", "元"], ["payroll", "人事", "元"], ["marketing", "营销", "元"], ["admin", "管理", "元"]
 ];
 const goldFields = [
   ["base", "期初基础金价", "元/克"], ["end", "期末基础金价", "元/克"], ["andPrice", "新品挂牌克价", "元/克"],
@@ -56,8 +61,29 @@ function retail(input) {
     unitPrice: divide(input.sales, input.units),
     attachment: divide(input.units, input.orders),
     atv: divide(input.sales, input.orders),
-    margin: divide(gross, input.sales)
+    margin: divide(gross, input.sales),
+    expenseRate: divide(expenses, input.sales), profitRate: divide(gross - expenses, input.sales),
+    entry: divide(input.visits, input.passing), repurchase: divide(input.repeat ?? NaN, input.buyers),
+    density: divide(input.sales, input.area), staffGross: divide(gross, input.staff),
+    turnover: divide(input.inventory * 30, input.cost),
+    ...Object.fromEntries(["rent", "payroll", "marketing", "admin"].map(k => [k + "Rate", divide(input[k] ?? NaN, input.sales)])),
+    ...retailSafety(input.fixed, gross, input.sales)
   };
+}
+
+// Retail calculator sheet 03 uses gross margin. Risk uses contribution margin instead.
+function retailSafety(fixed, gross, sales) {
+  const breakeven = divide(fixed, divide(gross, sales));
+  return { breakeven, safety: breakeven === null ? null : divide(sales - breakeven, sales) };
+}
+
+function retailScenario(actual, changes) {
+  const next = key => actual[key] * (1 + (changes[key] ?? 0) / 100);
+  const conversion = next("conversion"), margin = next("margin"), attachment = next("attachment");
+  if (!actual.sales || conversion > 1 + 1e-12 || margin > 1 + 1e-12 || attachment < 1) return null;
+  const sales = actual.sales * ["visits", "conversion", "unitPrice", "attachment"].reduce((factor, key) => factor * (1 + (changes[key] ?? 0) / 100), 1);
+  const gross = sales * margin;
+  return { sales, gross, profit: gross - next("expenses") };
 }
 
 function retailGap(actual, target) {
@@ -163,7 +189,10 @@ function seedWorkspace() {
     const sales = Math.round(scaled(1800000) * growth);
     return {
       store: id, month,
-      actual: { visits: scaled(9100 + j * 310), orders: scaled(1000 + j * 57), units: scaled(1280 + j * 79), sales, cost: Math.round(sales * [.824, .841, .812][i]), fixed: scaled(190000), variable: scaled(58000) },
+      actual: { passing: scaled(48000), buyers: scaled(710), repeat: scaled(104 + j * 3), area: scaled(125), staff: scaled(10),
+        rent: scaled(82000), payroll: scaled(120000), marketing: scaled(28000),
+        admin: scaled(190000) + scaled(58000) - scaled(82000) - scaled(120000) - scaled(28000),
+        visits: scaled(9100 + j * 310), orders: scaled(1000 + j * 57), units: scaled(1280 + j * 79), sales, cost: Math.round(sales * [.824, .841, .812][i]), fixed: scaled(190000), variable: scaled(58000) },
       target: { visits: scaled(10500), orders: scaled(1310), units: scaled(1660), sales: scaled(1860000), cost: scaled(1525000), fixed: scaled(190000), variable: scaled(61000) },
       gold: { base: 805, end: 812 - j, andPrice: 809, fee: 52, workCost: 24, newGrams: scaled(1250 + j * 40), tradeGrams: scaled(420 + j * 13), creditGrams: scaled(310 + j * 9), tradeFee: 62, buyback: 775, refine: 12, quality: scaled(3000), pieceMargin: Math.round(sales * .137), serviceMargin: scaled(3100), stockGrams: scaled(3400), locked: [55, 42, 65][i], stockValue: scaled(3600000), capitalRate: 7 },
       risk: { budgetGold: 785, pieceStock: scaled(950000), equipment: scaled(660000), deposit: scaled(190000), averageStock: scaled(3500000), receivableDays: 6, payableDays: 19, cash: scaled([307000, 156000, 430000][i]), outflow: scaled(264000), topClient: [28, 41, 33][i], coreStaff: [4, 3, 2][i], hire: 8000, training: 9500, rampMonths: 3, personalMargin: 18000, rampGap: 50, memberCount: 120, memberMargin: 800, migration: 20, compliance: 7400, talent0: 3, talent1: 2, talent2: [3, 5, 3][i], talent3: 3, talent4: 2, talent5: 3 },

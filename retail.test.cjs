@@ -1,0 +1,51 @@
+const {readFileSync} = require("node:fs");
+const assert = require("node:assert/strict");
+const vm = require("node:vm");
+const dom = { addEventListener(){}, classList:{add(){}, remove(){}} };
+const context = vm.createContext({
+  location:{hash:"#retail"}, document:{querySelector:()=>dom,addEventListener(){}},
+  window:dom, requestAnimationFrame(){}, localStorage:{getItem:()=>null}, assert,
+  close:(a,b)=>assert.ok(Math.abs(a-b)<1e-6, a+" != "+b)
+});
+for (const file of ["models","toolkit","app"]) {
+  vm.runInContext(readFileSync(__dirname+"/site/"+file+".js","utf8"), context);
+}
+vm.runInContext(`
+  validateWorkspace(state);
+  assert.equal(selection.modelStep,"result");
+  assert.ok(retailPage().includes("利润模拟"));
+  const sample = retail({visits:12000,orders:2640,units:3564,sales:598752,cost:323326.08,
+    fixed:107250,variable:57750,area:120,staff:9,inventory:650000});
+  close(sample.unitPrice,168);
+  close(sample.attachment,1.35);
+  close(sample.profit,110425.92);
+  close(sample.breakeven,233152.173913043);
+  close(sample.safety,.61060309792);
+  close(sample.density,4989.6);
+  close(sample.staffGross,30602.88);
+  close(sample.turnover,60.310631298);
+  for (const [key] of retailLevers) {
+    const cost = key === "expenses";
+    close(retailScenario(sample,{[key]:cost?-5:5}).profit-sample.profit,cost?8250:13771.296);
+  }
+  close(retailScenario(sample,{visits:5,conversion:5}).sales,598752*1.05*1.05);
+  close(median([null,1,4,2,3]),2.5);
+  const zero = retail({...emptyRecord().actual,cost:75});
+  assert.equal(zero.margin,null);
+  assert.equal(retailScenario(zero,{}),null);
+  close(sum(retailGap(zero,sample),"value"),zero.profit-sample.profit);
+  const rows = recordsFor();
+  delete rows[0].actual.area;
+  validateWorkspace(state);
+  assert.equal(retailSummary(rows).density,null);
+  rows[0].included=["actual"];
+  assert.ok(retailPage().includes("2 / 3"));
+  rows.forEach(row=>row.included=["actual"]);
+  assert.ok(retailPage().includes("补录目标"));
+  assert.doesNotMatch(retailPage(),/NaN|undefined|Infinity/);
+  selection.store=rows[0].store;
+  assert.ok(modelInput(models.retail).includes("营业面积"));
+  assert.throws(()=>validateGroup("actual",{...rows[0].actual,passing:1}));
+  assert.throws(()=>validateGroup("actual",{...rows[0].actual,admin:999999}));
+`,context);
+console.log("Retail regression checks passed");
