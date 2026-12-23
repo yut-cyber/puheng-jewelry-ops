@@ -164,12 +164,14 @@ function riskRows(records) {
 }
 function overview() {
   const rows = recordsFor();
+  const linked=monthReports();
+  if(!rows.length&&linked)return linked;
   if (!rows.length) return empty("本月尚无经营数据",trial?"请选择有经营实际的月份，或退出本次模拟。":"可直接导入 Excel，也可以手动填写经营实际。","input","手动填报");
   const report = retailSummary(rows);
   const risks = riskRows(rows.filter(row => ready(row, "gold", "risk")));
   const pending = filteredTasks().filter(task => task.status !== "已验证");
   const worst = risks[0];
-  return groupCards(rows,report) + storeBoard(rows,risks) + `
+  return groupCards(rows,report) + historyPanel() + linked + storeBoard(rows,risks) + `
     ${companySummary(rows,report,risks,pending)}
     <div class="dashboard-grid">
       <section class="card pane trend-panel">
@@ -694,7 +696,9 @@ function inputPage() {
 
 function monthlyForm(group, data, submitLabel = "保存填报") {
   const [tabName, fields] = fieldGroups[group];
-  return `<form id="monthly-form" data-group="${group}"><div class="form-grid">${fieldsHTML(fields, data[group])}
+  const linked=linkedForm(group,data);
+  data=linked.data;
+  return linked.note+`<form id="monthly-form" data-group="${group}"><div class="form-grid">${fieldsHTML(fields, data[group]).replaceAll('value="undefined"', 'value=""')}
     ${["actual", "target"].includes(group) ? `<details class="wide retail-extra"><summary>补充经营数据 · 选填</summary>
       <p>没有数据请留空。实际库存留空时沿用风险模块的平均库存。四项用途费用属于已填费用，不重复计入。</p>
       <div class="form-grid">${fieldsHTML(retailExtras, data[group]).replaceAll('value="undefined"', 'value=""').replaceAll(' required', '')}</div></details>` : ""}
@@ -758,8 +762,11 @@ function validateWorkspace(input) {
         !validText(task.result, 1200, task.status !== "已验证") || !statuses.includes(task.status) || !validDate(task.due)) throw new Error("行动记录格式无效。");
     taskIds.add(task.id);
   }
-    if(input.periodData!==undefined)validatePeriods(input.periodData);
-    return input;
+  if(input.periodData!==undefined){
+    validatePeriods(input.periodData);
+    for(const report of input.periodData.reports)if(reportMonth(report)&&report.rows.some(r=>!storeIds.has(r.storeId)))throw Error("经营表关联的门店不存在。");
+  }
+  return input;
 }
 function modal(title, content, submitLabel, onSubmit) {
   dialogReturnFocus = document.activeElement;

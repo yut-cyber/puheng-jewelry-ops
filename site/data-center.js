@@ -270,6 +270,7 @@ async function sheetAction(key,button){
   }
   if(key==="progress")return showFilings();
   if(key==="fill-store"){
+    if(button.closest(".link-table"))selection.month=reportMonth(periodBoard.pair.ops);
     selection.store=button.dataset.unit;
     selection.filingTab=button.dataset.scope;
     xDialog().close();
@@ -293,6 +294,20 @@ async function sheetAction(key,button){
   }
   if(key==="choose")return $("#excel-file").click();
   if(key==="period-save")return savePeriods();
+  if(key.startsWith("assign-")&&!trial){
+    const report=state.periodData.reports[Number(key.slice(7))];
+    if(!report||report.scope)throw Error("请重新选择未设置周期的经营表。");
+    previewPeriods({ops:report});session.original=report;showPeriod();return;
+  }
+  if(key.startsWith("check-"))return showLinkStatus(key.slice(6));
+  if(key==="linked-result"){
+    selection.month=reportMonth(periodBoard.pair.ops);
+    selection.store=button.dataset.unit;
+    xDialog().close();location.hash=button.dataset.model;return;
+  }
+  if(key==="to-month"){
+    selection.month=reportMonth(periodBoard.pair.ops);selectPeriod("monthly");render();return;
+  }
   if(key.startsWith("saved-")&&state.periodData&&!trial){
     selectPeriod(key.slice(6));location.hash="overview";render();window.scrollTo(0,0);return;
   }
@@ -390,6 +405,8 @@ document.addEventListener("focusin",event=>{
 document.addEventListener("change",event=>{
   const el=event.target;
   try{
+    if(el.dataset.scopeField)return scopeChange(el);
+    if(el.dataset.typeIndex!==undefined){session.scopeDraft.types[el.dataset.typeIndex]=el.value;return;}
     if(el.id==="excel-file"||el.id==="period-file"){const files=[...el.files];el.value="";openSheets(files,el).catch(e=>messageX(e.message));}
     if(el.id==="period-area"){session.area=el.value;showPeriod();$("#period-area").focus();}
     if(el.id==="overview-source"){selectPeriod(el.value);render();}
