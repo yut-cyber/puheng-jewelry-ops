@@ -7,11 +7,21 @@ const context = vm.createContext({
   window:dom, requestAnimationFrame(){}, localStorage:{getItem:()=>null}, assert,
   close:(a,b)=>assert.ok(Math.abs(a-b)<1e-6, a+" != "+b)
 });
-for (const file of ["models","toolkit","insights","app"]) {
+for (const file of ["models","toolkit","insights","management","app"]) {
   vm.runInContext(readFileSync(__dirname+"/site/"+file+".js","utf8"), context);
 }
 vm.runInContext(`
   validateWorkspace(state);
+  const csv = sheetText(state,"export");
+  const batch = prepareBatch(newWorkspace(),csv);
+  assert.equal(batch.next.records.length,state.records.length);
+  assert.equal(batch.next.stores.length,state.stores.length);
+  assert.equal(sheetText(batch.next,"export"),csv);
+  assert.equal(prepareBatch(state,csv).changes[0][2],"更新");
+  assert.throws(()=>prepareBatch(state,csv+csv.split(String.fromCharCode(10))[1]),/重复/);
+  assert.throws(()=>prepareBatch(state,csv.replace("2026-06","2026-13")),/月份/);
+  assert.equal(sheetText(state,"export"),csv);
+  assert.doesNotMatch(overview(),/undefined|NaN|Infinity/);
   assert.equal(selection.modelStep,"result");
   assert.ok(retailPage().includes("利润模拟"));
   const sample = retail({visits:12000,orders:2640,units:3564,sales:598752,cost:323326.08,

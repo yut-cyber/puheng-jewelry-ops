@@ -55,53 +55,13 @@ function selectedMonthlyRecord() {
   return state.records.find(row => row.store === selection.store && row.month === selection.month);
 }
 
-function catalogueMetrics(key, rows) {
-  if (!rows.length) return [["待录入", "—"]];
-  if (key === "retail") {
-    const a = aggregate(rows, "actual");
-    return [["经营利润", compact(a.profit)], ["成交率", pct(a.conversion)]];
-  }
-  if (key === "risk") {
-    const reports = riskRows(rows);
-    const alerts = reports.filter(({ report }) => report.grade.endsWith("预警"));
-    return [["红橙预警", alerts.length + " 家"], ["待核实", reports.filter(({ report }) => report.grade === "待核实").length + " 家"]];
-  }
-  const goldReports = rows.map(row => gold(row.gold, retail(row.actual).expenses));
-  if (key === "gold") {
-    const grams = sum(goldReports, "grams");
-    return [["黄金交付", fmt(grams) + " 克"], ["单克毛利", money(divide(sum(goldReports, "gramGross"), grams))]];
-  }
-  const rivals = rows.map((row, i) => competition(row.competition, goldReports[i], row.gold.buyback));
-  return rows.length === 1
-    ? [["实付价差 / 克", signed(rivals[0].gap, money)], ["克重份额", pct(rivals[0].share)]]
-    : [["A级威胁", rivals.filter(rival => rival.tpi >= 60).length + " 家"], ["证据达标", rows.filter(hasCompetitionEvidence).length + " 家"]];
-}
-
-function toolkitPage() {
-  const rows = recordsFor();
-  const cards = Object.entries(models).map(([key, model]) => {
-    const eligible = rows.filter(row => ready(row, ...model.required));
-    const measures = catalogueMetrics(key, eligible);
-    return `<a class="sheet sheet-${key}" href="#${key}">
-      <div class="sheet-title"><span>${model.code}</span>${icon(key)}</div>
-      <h2>${model.name}</h2><p>${model.question}</p>
-      <dl>${measures.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("")}</dl>
-      <div class="sheet-link">${eligible.length ? eligible.length + " 家门店有数据" : "从录入开始"}<span>进入模型 ${icon("arrow")}</span></div>
-    </a>`;
-  });
-  return `<section class="catalogue"><h1>经营模型工具箱</h1><p>${esc(currentStore()?.name ?? "全部门店")} · ${esc(selection.month)} · 选择模型开展测算</p></section>
-    <section class="sheets" aria-label="经营模型">${cards.join("")}</section>`;
-}
-
 function stepButton(step, label, extra = "") {
   return `<button class="button ${extra}" type="button" data-model-step="${step}">${label}</button>`;
 }
 
 function modelPage(key) {
   const model = models[key];
-  const headings = `<div class="model-switch">${Object.entries(models).map(([id, item]) =>
-    `<a href="#${id}" ${id === key ? 'aria-current="page"' : ""}>${item.code} · ${item.name}</a>`).join("")}</div>` +
-    headline(model.name, model.question);
+  const headings = headline(model.name, model.question);
   if (key === "retail") {
     const tabs = [["result", "经营总览"], ["input", "录入与目标"], ["formula", "公式核对"]];
     const nav = `<nav class="model-steps" aria-label="零售经营">${tabs.map(([id, label]) =>

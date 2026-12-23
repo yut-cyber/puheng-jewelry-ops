@@ -4,22 +4,25 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#f6f6f8">
-  <title>黄金珠宝经营模型工具箱</title>
+  <title>珠宝经营管理</title>
   <link rel="stylesheet" href="./styles.css">
   <script defer src="./models.js"></script>
   <script defer src="./toolkit.js"></script>
   <script defer src="./insights.js"></script>
+  <script defer src="./management.js"></script>
   <script defer src="./app.js"></script>
 </head>
 <body>
-  <header class="mast">
+  <header class="mast" id="sidebar">
     <div class="rail">
-      <a href="#toolkit" class="identity"><span aria-hidden="true"></span>黄金珠宝经营模型工具箱</a>
+      <a href="#overview" class="identity"><span aria-hidden="true"></span>珠宝经营管理</a>
+      <button class="nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="navigation">菜单 ☰</button>
       <nav id="navigation" aria-label="主要工具"></nav>
       <button id="mode" type="button" data-go="data"></button>
     </div>
   </header>
   <main id="workspace">
+    <div id="trial-bar" hidden></div>
     <section class="toolbar" aria-label="测算范围">
       <strong id="location"></strong>
       <div class="filters">

@@ -29,8 +29,8 @@ const icons = {
 };
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
 const nav = [
-  ["toolkit", "模型工具箱"], ...Object.entries(models).map(([key, model]) => [key, model.name]),
-  ["overview", "月度指标"], ["actions", "行动台账"], ["input", "数据录入"], ["data", "门店与备份"]
+  ["overview","经营总览"], ...Object.entries(models).map(([key, model]) => [key, model.name]),
+  ["actions","行动台账"], ["input","数据录入"], ["data","数据管理"]
 ];
 const sections = Object.fromEntries(nav);
 const storeKey = "puheng-workspace-v1-";
@@ -61,6 +61,13 @@ function initialMonth() {
   return state.records.map(record => record.month).sort().at(-1) ?? liveMonth();
 }
 function commit(next, message, restore = false) {
+  if (trial) {
+    if (restore || next.mode !== state.mode) { notify("请先退出模拟。"); return false; }
+    state = next;
+    render();
+    notify("已更新模拟数据，未写入原工作区。");
+    return true;
+  }
   try {
     const key = storeKey + next.mode;
     if (!restore && localStorage.getItem(key) !== loadedSnapshots.get(next.mode)) {
@@ -89,7 +96,7 @@ function notify(message) {
 }
 const currentStore = () => state.stores.find(store => store.id === selection.store);
 const storeName = id => state.stores.find(store => store.id === id)?.name ?? "未设置门店";
-const activePage = () => Object.hasOwn(sections, location.hash.slice(1)) ? location.hash.slice(1) : "toolkit";
+const activePage = () => Object.hasOwn(sections, location.hash.slice(1)) ? location.hash.slice(1) : "overview";
 const recordsFor = (month = selection.month, store = selection.store) => state.records.filter(record => record.month === month && hasGroup(record, "actual") && (store === "all" || record.store === store));
 const aggregate = (records, key) => retail(Object.fromEntries(retailFields.map(([field]) => [field, sum(records.map(record => record[key]), field)])));
 function previousMonth(month, offset = 1) {
@@ -111,16 +118,19 @@ function render() {
   if (selection.store !== "all" && !currentStore()) selection.store = "all";
   chartObserver?.disconnect();
   const view = activePage();
-  const mainView = Object.hasOwn(models, view) ? "toolkit" : view;
-  $("#navigation").innerHTML = nav.filter(([key]) => !Object.hasOwn(models, key))
-    .map(([key, label]) => `<a href="#${key}" ${key === mainView ? 'aria-current="page"' : ""}>${label}</a>`).join("");
-  $("#location").textContent = "测算范围";
-  document.title = (view === "toolkit" ? "" : sections[view] + " · ") + "黄金珠宝经营模型工具箱";
-  $("#mode").innerHTML = `<i></i> ${state.mode === "demo" ? "演示工作区" : "正式工作区"}`;
+  if (view==="overview") selection.store="all";
+  $("#navigation").innerHTML = nav.map(([key,label]) =>
+    `${key==="retail"?"<small>经营分析</small>":key==="actions"?"<small>运营管理</small>":""}<a href="#${key}" ${key===view?'aria-current="page"':""}>${icon(key)}${label}</a>`).join("");
+  $("#location").textContent = view==="overview" ? "公司汇总 · 全部门店" : view==="data" ? "数据管理" : "当前范围";
+  $("#store-filter").hidden = view==="overview";
+  $("#trial-bar").hidden = !trial;
+  $("#trial-bar").innerHTML = trial ? '模拟工作区 · 刷新后清除<button type="button" class="text-button" id="trial-simulate">利润模拟</button><button type="button" class="button" id="end-trial">退出模拟</button>' : "";
+  document.title = sections[view] + " · 珠宝经营管理";
+  $("#mode").innerHTML = trial ? "模拟工作区" : `<i></i> ${state.mode === "demo" ? "演示工作区" : "正式工作区"}`;
   $("#store-filter").innerHTML = `<select id="store" aria-label="门店"><option value="all">全部门店</option>${state.stores.map(store => `<option value="${esc(store.id)}">${esc(store.name)}</option>`).join("")}</select>`;
   $("#store").value = selection.store;
   $("#month").value = selection.month;
-  const views = { toolkit: toolkitPage, overview, actions: actionsPage, input: inputPage, data: dataPage };
+  const views = { overview, actions: actionsPage, input: inputPage, data: dataPage };
   const page = $("#page");
   page.innerHTML = Object.hasOwn(models, view) ? modelPage(view) : views[view]();
   page.classList.remove("enter");
@@ -138,8 +148,8 @@ function riskRows(records) {
 function overview() {
   const rows = recordsFor();
   const mon = selection.month.replace("-", " 年 ") + " 月";
-  const hero = headline("月度经营指标", mon + " · " + esc(currentStore()?.name ?? "全部门店") + " · 已填报 " + rows.length + " 家", pill("input", "填报数据"));
-  if (!rows.length) return hero + empty();
+  const hero = headline("经营总览", mon + " · 全公司 · 已填报 " + rows.length + " / " + state.stores.length + " 家门店", pill("data", "批量导入"));
+  if (!rows.length) return hero + empty("本月尚无经营数据","选择已填报月份，或从数据管理导入门店月报。","data","进入数据管理");
   const report = aggregate(rows, "actual");
   const previous = recordsFor(previousMonth(selection.month)).filter(row => rows.some(current => current.store === row.store));
   const comparable = rows.filter(row => previous.some(prior => prior.store === row.store));
@@ -162,6 +172,7 @@ function overview() {
       ${metricCard("margin","综合毛利率", pct(report.margin), change("margin", true))}
       ${metricCard("conversion","成交率", pct(report.conversion), change("conversion", true))}
     </section>
+    ${companySummary(rows,report,risks,pending)}
     <div class="dashboard-grid">
       <section class="card pane trend-panel">
         <div class="section-head"><div><h2>经营趋势</h2><p>近六个月 · 单位 万元</p></div><div class="segmented" aria-label="趋势指标">${["sales", "profit"].map(key => `<button type="button" data-series="${key}" aria-pressed="${key === selection.series}">${key === "sales" ? "销售额" : "经营利润"}</button>`).join("")}</div></div>
@@ -694,9 +705,9 @@ function monthlyForm(group, data, submitLabel = "保存填报") {
 }
 
 function dataPage() {
-  return headline("门店与备份", "门店档案、工作区切换与备份恢复") +
+  return headline("数据管理", "批量填报、模拟分析与本地备份") + importPanel() +
     `<div class="split-grid">${part("工作区", state.mode === "demo" ? "当前使用虚构演示数据，可切换到空白的正式工作区。" : "当前使用正式工作区，数据保存在此浏览器中。", `<div class="button-row"><button class="button ${state.mode === "demo" ? "primary" : ""}" type="button" data-mode="live">正式工作区</button><button class="button" type="button" data-mode="demo">演示工作区</button></div>`)}
-    ${part("备份与导出", "JSON 备份包含门店、填报和行动。恢复备份会覆盖对应工作区。", `<div class="button-row"><button class="button" type="button" data-export="json">下载 JSON 备份</button><button class="button" type="button" data-export="csv">导出本月 CSV</button><button class="button" type="button" id="import-button">恢复备份</button><input id="import-file" type="file" accept=".json,application/json" hidden></div>`)}</div>` +
+    ${part("备份与导出", "JSON 备份包含门店、填报和行动。恢复备份会覆盖对应工作区。", `<div class="button-row"><button class="button" type="button" data-export="json">下载 JSON 备份</button><button class="button" type="button" data-export="csv">导出本月指标 CSV</button><button class="button" type="button" id="import-button">恢复备份</button><input id="import-file" type="file" accept=".json,application/json" hidden></div>`)}</div>` +
     part("门店档案", "店型用于风险投资回报基准。", (state.stores.length ? table(["门店", "店型", "录入月份", "操作"], state.stores.map(store => [esc(store.name), esc(store.type), state.records.filter(row => row.store === store.id && ready(row, "actual")).length, `<button class="text-button" type="button" data-edit-store="${esc(store.id)}">编辑</button>`])) : '<p class="notice">正式工作区可从添加第一家门店开始。</p>') + '<button class="button primary" type="button" data-edit-store="">添加门店</button>') +
     part("模型口径", "", pairs([["R-OEM · 零售经营", "进店量 × 成交率 × 件单价 × 连带率 → 销售额 → 经营利润"], ["G-OEM · 黄金珠宝", "新品与换新分算单克毛利，合并经营、资金与头寸损益"], ["S-RM · 风险运营", "按预算金价核算 ROI，以现金与安全边际识别风险"], ["C-RM · 竞品应对", "统一实付克价与交付克重份额，按威胁与保本测算登记行动"]]));
 }
@@ -886,6 +897,7 @@ document.addEventListener("click", event => {
   if (task) taskModal(undefined, { retailKey: button.dataset.retailKey, source: task, metric: button.dataset.metric, title: button.dataset.title, store: button.dataset.targetStore });
   if (editTask) taskModal(state.tasks.find(item => item.id === editTask));
   if (editStore !== undefined) storeModal(editStore);
+  if (mode && trial) { notify("请先退出模拟。"); return; }
   if (mode && mode !== state.mode && commit(load(mode), mode === "demo" ? "已切换至演示工作区。" : "已切换至正式工作区。")) {
     selection = { ...selection, store: "all", month: initialMonth() };
     render();
@@ -928,12 +940,12 @@ $("#dialog").addEventListener("close", () => {
   if (dialogReturnFocus?.isConnected) dialogReturnFocus.focus();
 });
 window.addEventListener("hashchange", () => {
-  selection.modelStep = activePage() === "retail" ? "result" : "input";
+  selection.modelStep = Object.hasOwn(models,activePage()) && recordsFor().length ? "result" : "input";
   selection.modelGroup = null;
   if (activePage() === "input") selection.tab = "actual";
   render();
   window.scrollTo(0, 0);
 });
 state = load(selectedMode);
-selection = { modelStep: activePage() === "retail" ? "result" : "input", modelGroup: null, store: "all", month: initialMonth(), series: "sales", tab: "actual", actionFilter: "all", scenario: 0 };
+selection = { modelStep: Object.hasOwn(models,activePage()) && state.records.length ? "result" : "input", modelGroup: null, store: "all", month: initialMonth(), series: "sales", tab: "actual", actionFilter: "all", scenario: 0 };
 render();

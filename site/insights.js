@@ -60,7 +60,7 @@ function reviewHeader(rows, actual, target, gap, history) {
   const n = rows.filter(r=>hasGroup(r,"target")).length;
   const delta = target ? actual.profit-target.profit : 0;
   const message = target ? `${n} 家可比门店的经营利润${Math.abs(delta)<.005?"与目标持平":(delta>0?"高于":"低于")+"目标 "+money(Math.abs(delta))}。${loss?.value<-.005 ? `其中，${loss.label}对利润的负向影响最大，减少 ${money(-loss.value)}。` : "各项贡献均未出现明显负偏差。"}` : "尚无可比目标。填写目标后，可查看利润差异及其主要影响因素。";
-  return `<section class="review"><div><strong>${esc(selection.month)}　经营摘要</strong><p>${message}</p></div><div><button type="button" class="button" id="print-review">导出月报</button><a href="./v1-classic/#retail">经典版 ↗</a></div></section>
+  return `<section class="review"><div><strong>${esc(selection.month)}　经营摘要</strong><p>${message}</p></div><div><button type="button" class="button" id="print-review">导出月报</button></div></section>
     <div class="dashboard-grid">${part("经营趋势","近六个月 · 同店口径，缺失月份留空",`<div id="review-trend">${trendPanel(history)}</div>`)}
     ${part("目标达成率",n+" / "+rows.length+" 家可比 · 非正目标不计算比率",attainment(actual,target))}</div>`;
 }
