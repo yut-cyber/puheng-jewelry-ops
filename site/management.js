@@ -158,6 +158,7 @@ function previewBatch(source,batch) {
         trial={state,selection:{...selection},estimated:batch.estimated,origin:activePage()};
         state=next;
       } else if (plan==="write" && !batch.estimated) {
+        if(next.periodData)next.periodData={...next.periodData,preferMonthly:true};
         importCommit(source,next,(batch.file||"批量导入")+" · "+changes.length+" 行");
       } else return false;
       session=null;

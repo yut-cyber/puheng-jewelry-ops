@@ -1,6 +1,6 @@
 "use strict";
 
-// These are period totals and a directory, never monthly input records.
+// Keep period totals and the latest directory separate from monthly inputs.
 const periodColumns = {
   ops: {name:"店铺名称",visitPlan:"进店任务",visits:"进店量",visitRate:"进店率",offline:"线下成交量",
     dealRate:"成交率",online:"线上成交量",conversions:"转化量",conversionRate:"转化率",
@@ -83,8 +83,7 @@ function periodTotals(rows){
   return {net,plan,rate:plan>0&&net!=null?net/plan:null,visits:sum("visits"),online:sum("online"),
     conversions:sum("conversions"),revenue:sum("revenue"),gross:sum("gross")};
 }
-function showPeriod(){
-  const {pair,view,area}=session;
+function periodBody({pair,view,area},home=false){
   const {ops,people}=pair,both=ops&&people;
   const {stores,roster,onlyOps,onlyPeople}=periodMatch(pair);
   const areas=[...new Set(roster.map(r=>r.area).filter(Boolean))];
@@ -128,14 +127,123 @@ function showPeriod(){
     ops?"经营表 "+stores.length+" 家 · 添加名单可查看区域和店经理":"名单 "+roster.length+" 家 · 添加经营表可查看经营表现";
   const note=view==="missing"?"仅按完整店名关联，未匹配门店不会自动合并。":view==="people"?"区域沿用原表分组。":
     "净完成率按净毛利合计 ÷ 净任务合计计算。其他比率和排名沿用原表。缺失值以 — 显示。";
-  sheetWindow("经营数据预览",`<div class="period">
+  return `<div class="period">
     <div class="period-meta"><b>${summary}</b><span>${[ops,people].filter(Boolean).map(r=>esc(r.file)).join(" · ")}${ops?.skipped?" · 已排除 "+ops.skipped+" 行汇总":""}</span></div>
     <div class="period-tiles">${metric.map(m=>tile(...m)).join("")}</div>
-    <div class="period-controls"><div class="period-tabs">${Object.entries(tabs).map(([key,title])=>`<button type="button" aria-pressed="${view===key}" data-x="period-${key}">${title}</button>`).join("")}</div>
-    ${areas.length&&view!=="missing"?`<select id="period-area" aria-label="区域筛选">${optionX("","全部区域",area)+areas.map(a=>optionX(a,a,area)).join("")}</select>`:""}</div>
+    <div class="period-controls"><div class="period-tabs">${Object.entries(tabs).map(([key,title])=>`<button type="button" aria-pressed="${view===key}" data-x="${home?"board":"period"}-${key}">${title}</button>`).join("")}</div>
+    ${areas.length&&view!=="missing"?`<select id="${home?"board-area":"period-area"}" aria-label="区域筛选">${optionX("","全部区域",area)+areas.map(a=>optionX(a,a,area)).join("")}</select>`:""}</div>
     <p class="x-tip">共 ${rows.length} 家 · ${note}</p>
     ${rows.length?table(heads,rows):`<p class="notice">${view==="missing"?"两份表的门店均已匹配。":"该区域暂无匹配的经营数据。"}</p>`}
-    </div>`,`<span class="period-privacy">仅本机预览 · 关闭后清除，不写入月报</span>
-    ${both?"":'<input type="file" id="period-file" hidden accept=".xlsx">'+buttonX("period-add",ops?"添加店经理名单":"添加经营表",true)}
-    ${buttonX("quick","重新选择")}${buttonX("close","关闭",!!both)}`);
+    </div>`;
+}
+
+// The file name identifies a reporting period. Importing a directory updates the
+// association for all reports without changing any of their measured values.
+function validatePeriods(data){
+  const invalid=()=>{throw Error("经营表或店经理名单格式无效。");};
+  if(!data||!Array.isArray(data.reports)||(!data.reports.length&&!data.people))invalid();
+  const files=new Set();
+  function check(report,kind){
+    if(report?.kind!==kind||!validText(report.file,255)||!validText(report.savedAt,80)||
+        !Number.isInteger(report.skipped)||report.skipped<0||!Array.isArray(report.rows)||
+        !report.rows.length||report.rows.length>10000)invalid();
+    const names=new Set();
+    for(const row of report.rows){
+      if(!validText(row?.name,200)||names.has(row.name))invalid();
+      names.add(row.name);
+      for(const k of Object.keys(periodColumns[kind])){
+        if(k==="name")continue;
+        if(kind==="people"?!validText(row[k],250,true):row[k]!==null&&!Number.isFinite(row[k]))invalid();
+      }
+      if(Object.keys(row).some(k=>!Object.hasOwn(periodColumns[kind],k)))invalid();
+    }
+  }
+  for(const report of data.reports){
+    check(report,"ops");
+    if(files.has(report.file))invalid();
+    files.add(report.file);
+  }
+  if(data.people)check(data.people,"people");
+  return data;
+}
+function mergePeriods(data,pending,savedAt){
+  const reports=data?.reports||[];
+  const people=pending.people?{...pending.people,savedAt}:data?.people;
+  const ops=pending.ops;
+  return validatePeriods({reports:ops?[{...ops,savedAt},...reports.filter(r=>r.file!==ops.file)]:reports,people});
+}
+function previewPeriods(pending){
+  const data=state.periodData;
+  const pair={ops:pending.ops||data?.reports[0],people:pending.people||data?.people};
+  session={source:state,pair,pending,area:"",view:pending.ops?"performance":"people"};
+  showPeriod();
+}
+function showPeriod(){
+  const {pending,pair}=session;
+  const data=state.periodData;
+  const notes=[];
+  if(pending.ops)notes.push((data?.reports.some(r=>r.file===pending.ops.file)?"替换同名经营表":"新增经营表")+" "+pending.ops.rows.length+" 家");
+  else if(pair.ops)notes.push("关联已存经营表");
+  if(pending.people)notes.push((data?.people?"更新全部报表的店经理名单":"新增店经理名单")+" "+pending.people.rows.length+" 家");
+  else if(pair.people)notes.push("沿用已存名单");
+  const add=pending.ops&&pending.people?"":'<input type="file" id="period-file" hidden accept=".xlsx">'+buttonX("period-add",pending.ops?(pair.people?"更换名单":"添加名单"):(pair.ops?"另选经营表":"添加经营表"));
+  sheetWindow("核对导入数据",periodBody(session),`<span class="period-privacy">${notes.join(" · ")}<br>保存至本浏览器的${state.mode==="demo"?"演示":"正式"}工作区，保留原月报。</span>
+    ${add}${buttonX("close","取消")}${buttonX("period-save","确认导入",true)}`);
+}
+function savePeriods(){
+  if(!session?.pending||state!==session.source||trial)throw Error("工作区已变化，请重新选择文件。");
+  if($("#period-file")?.disabled)throw Error("请等待文件读取完成。");
+  const periodData=mergePeriods(state.periodData,session.pending,new Date().toLocaleString("zh-CN",{hour12:false}));
+  const title=Object.values(session.pending).map(r=>r.file+" · "+r.rows.length+" 家").join(" / ");
+  importCommit(state,{...state,periodData},title);
+  session=null;
+  xDialog().close();
+  location.hash="overview";
+  render();
+  window.scrollTo(0,0);
+  notify("导入成功，已保存在当前浏览器。");
+}
+
+let periodBoard=null;
+function selectPeriod(key){
+  const data=state.periodData;
+  const ops=key==="monthly"?null:data.reports[Number(key)]||data.reports[0];
+  periodBoard={data,key,pair:{ops,people:data.people},area:"",view:key==="people"?"people":"performance"};
+}
+function periodDashboard(){
+  const data=state.periodData;
+  if(!periodBoard||periodBoard.data!==data)selectPeriod(data.preferMonthly?"monthly":data.reports.length?"0":"people");
+  const {key,pair}=periodBoard;
+  const select=$("#overview-source");
+  select.innerHTML=optionX("monthly","月度经营总览",key)+
+    data.reports.map((r,i)=>optionX(String(i),r.file,key)).join("")+
+    (data.people?optionX("people","店经理名单",key):"");
+  if(key==="monthly")return null;
+  const report=key==="people"?pair.people:pair.ops;
+  return {
+    stamp:report.savedAt,
+    content:'<section class="card pane period-board">'+periodBody(periodBoard,true)+'</section>'
+  };
+}
+function periodPanel(){
+  const data=state.periodData;
+  if(!data||trial)return "";
+  const row=(r,key)=>[esc(r.file),r.kind==="ops"?"经营表":"店经理名单",r.rows.length,esc(r.savedAt),
+    buttonX("saved-"+key,"查看")+buttonX("remove-"+key,"移除")];
+  const rows=data.reports.map(row);
+  if(data.people)rows.push(row(data.people,"people"));
+  return part("已导入的经营表与名单","保存在此浏览器，JSON 备份包含这些数据。同名经营表更新原记录，不同文件名分别保留。",table(["文件","类型","门店数","导入时间","操作"],rows));
+}
+function removePeriod(key){
+  const source=state,data=source.periodData;
+  const report=key==="people"?data.people:data.reports[Number(key)];
+  modal("移除已导入数据",`<p>将从当前工作区移除「${esc(report.file)}」。其他文件及月报保留，操作前的工作区会保存至回滚历史。</p>`,"确认移除",()=>{
+    const reports=data.reports.filter(r=>r!==report);
+    const people=key==="people"?undefined:data.people;
+    const next={...source};
+    if(reports.length||people)next.periodData={reports,people};
+    else delete next.periodData;
+    importCommit(source,next,"移除 "+report.file,"remove");
+    return true;
+  });
 }

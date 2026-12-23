@@ -22,12 +22,12 @@ function importTools(){
   return (trial?'<p class="notice">当前处于临时模拟，请先退出再导入新文件。</p>':`
     <div id="drop-zone">${icon("data")}<strong>将 Excel 文件拖到这里</strong>
       <div class="button-row">${buttonX("choose","选择文件",true)}${buttonX("paste","粘贴表格")}</div>
-      <small>经营表和店经理名单可一起选择，直接预览。<br>月报支持单个 .xlsx 或 CSV 文件。</small>
+      <small>经营表和店经理名单可分别或一起选择，核对后确认导入。<br>月报支持单个 .xlsx 或 CSV 文件。</small>
       <input type="file" id="excel-file" hidden multiple accept=".xlsx,.csv">
     </div>`)+`<div class="x-row"><b>下载 Excel 模板</b><div class="button-row">${Object.entries(names).map(([k,v])=>buttonX("save-"+k,v)).join("")}</div></div>`;
 }
 function centerPanel(){
-  return part("月报导入","可从 Excel 复制含表头的单元格。文件仅在当前浏览器处理。",
+  return part("导入数据","经营表和名单请选择 Excel 文件。月报也可粘贴含表头的数据。文件仅在当前浏览器处理。",
     importTools()+`<div class="x-row"><b>导出数据</b><div class="button-row">${buttonX("save-export","全部月报与经营分析.xlsx",true)}${buttonX("history","导入历史与回滚")}</div></div>
     <div id="excel-message" role="status"></div>`);
 }
@@ -213,7 +213,7 @@ async function openSheets(files,picker){
   try{
   if(/\.xlsx$/i.test(file.name)){
     await loadExcel();
-    const pair=picker.id==="period-file"?{...session.pair}:{};
+    const pair=picker.id==="period-file"?{...session.pending}:{};
     for(const input of files){
       const wb=new ExcelJS.Workbook();
       try{await wb.xlsx.load(await input.arrayBuffer(),{ignoreNodes:["mergeCells","dataValidations","drawing","hyperlinks","conditionalFormatting"]});}
@@ -228,8 +228,7 @@ async function openSheets(files,picker){
       pair[report.kind]=report;
     }
     messageX("");
-    session={source:state,pair,area:"",view:pair.ops?"performance":"people"};
-    showPeriod();
+    previewPeriods(pair);
   }else if(/\.csv$/i.test(file.name)){
     if(picker.id==="period-file")throw Error("请补选 .xlsx 文件。");
     const rows=parseSheet(await file.text()).map((cells,i)=>({n:i+1,cells}));
@@ -267,7 +266,7 @@ async function sheetAction(key,button){
   if(key==="quick"){
     if(trial)throw Error("请先退出模拟。");
     session=null;
-    return sheetWindow("导入数据",`<p class="x-tip">${state.mode==="demo"?"演示":"正式"}工作区 · 文件仅在本浏览器处理。经营表和店经理名单只预览，不写入月报。</p>${importTools()}`,buttonX("history","导入历史与回滚")+buttonX("close","关闭"));
+    return sheetWindow("导入数据",`<p class="x-tip">${state.mode==="demo"?"演示":"正式"}工作区 · 确认导入后保存在当前浏览器。经营表与月报分开查看，店经理名单可重复使用。</p>${importTools()}`,buttonX("history","导入历史与回滚")+buttonX("close","关闭"));
   }
   if(key==="progress")return showFilings();
   if(key==="fill-store"){
@@ -293,6 +292,16 @@ async function sheetAction(key,button){
     return messageX("已生成 "+name+".xlsx");
   }
   if(key==="choose")return $("#excel-file").click();
+  if(key==="period-save")return savePeriods();
+  if(key.startsWith("saved-")&&state.periodData&&!trial){
+    selectPeriod(key.slice(6));location.hash="overview";render();window.scrollTo(0,0);return;
+  }
+  if(key.startsWith("remove-")&&state.periodData&&!trial)return removePeriod(key.slice(7));
+  if(key.startsWith("board-")&&periodBoard){
+    periodBoard.view=key.slice(6);
+    if(periodBoard.view==="missing")periodBoard.area="";
+    render();return;
+  }
   if(key==="period-add")return $("#period-file").click();
   if(key.startsWith("period-")&&session?.pair){
     session.view=key.slice(7);
@@ -383,6 +392,8 @@ document.addEventListener("change",event=>{
   try{
     if(el.id==="excel-file"||el.id==="period-file"){const files=[...el.files];el.value="";openSheets(files,el).catch(e=>messageX(e.message));}
     if(el.id==="period-area"){session.area=el.value;showPeriod();$("#period-area").focus();}
+    if(el.id==="overview-source"){selectPeriod(el.value);render();}
+    if(el.id==="board-area"){periodBoard.area=el.value;render();$("#board-area").focus();}
     if(el.id==="x-source")chooseSource(el.value);
     if(el.id==="x-head"||el.id==="x-group"){
       if(el.id==="x-group")session.scope=el.value;else session.header=+el.value;

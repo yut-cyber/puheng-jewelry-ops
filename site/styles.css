@@ -749,6 +749,16 @@ body { font-family:"Segoe UI","PingFang SC","Microsoft YaHei UI",sans-serif; }
 .period-meta {display:grid;gap:5px;overflow-wrap:anywhere}
 .period-meta span,.period-privacy,.period .x-tip,.period-tiles span {font-size:12px;color:var(--muted)}
 .period-privacy {margin-right:auto}
+.period-board .table-wrap {max-height:60dvh}
+.period-board .period-meta b {font-size:16px}
+.period-board .period-meta span {font-size:13px}
+.filters:has(#overview-source:not([hidden])) {flex-wrap:wrap;min-width:0}
+#overview-source {width:225px;max-width:100%;min-width:0;text-overflow:ellipsis}
+@media(max-width:680px){
+  #overview-source {flex:1 1 140px;width:0}
+  .x-bottom:has([data-x="period-save"]) {gap:6px}
+  #sheet-dialog [data-x="period-save"],#sheet-dialog [data-x="period-add"] {font-size:13px}
+}
 .period-tiles {display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:12px;margin:18px 0}
 .period-tiles div {background:var(--soft);padding:15px 18px;border-radius:14px}
 .period-tiles div:first-child {background:#eaf0fe;color:#264b9b}

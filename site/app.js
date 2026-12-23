@@ -127,12 +127,17 @@ function render() {
   $("#navigation").innerHTML = nav.map(([key,label]) =>
     `${key==="retail"?"<small>经营分析</small>":key==="stores"?"<small>运营管理</small>":""}<a href="#${key}" ${key===view?'aria-current="page"':""}>${icon(key)}${label}</a>`).join("");
   const home=view==="overview";
+    const hasPeriods=home&&!trial&&!!state.periodData;
+    $("#overview-source").hidden=!hasPeriods;
+    const saved=hasPeriods?periodDashboard():null;
+    $("#month-filter").hidden=!!saved;
   $("#board-top").hidden=!home;
-  $("#board-top").innerHTML=home?boardProgress():"";
+    $("#board-top").innerHTML=saved?`<div class="board-crumb">集团管理　›　<b>经营总览</b></div><div class="board-actions">已存至本浏览器 · ${state.mode==="demo"?"演示":"正式"}工作区 <button class="filing-link" data-go="data">管理数据 ${icon("arrow")}</button></div>`:home?boardProgress():"";
   $("#location").innerHTML=home?`<h1>集团门店总览</h1><small id="last-import">${trial?"临时模拟 · 原工作区未修改":esc(lastImportLabel(state))}</small>`:view==="data"?"数据管理":view==="stores"?"全部门店":"当前范围";
   $("#board-import").hidden=!home||!!trial;
+    if(saved)$("#last-import").textContent="当前文件导入时间 · "+saved.stamp;
   $("#board-import").innerHTML=icon("export")+" 导入数据";
-  $("#board-print").hidden=!home;
+    $("#board-print").hidden=!home||!!saved;
   $("#board-print").innerHTML=icon("export")+" 导出月报";
   $("#store-filter").hidden=home || view==="stores";
   $("#trial-bar").hidden = !trial;
@@ -144,7 +149,7 @@ function render() {
   $("#month").value = selection.month;
   const views = { overview, stores:storeAnalysisPage, actions: actionsPage, input: inputPage, data: dataPage };
   const page = $("#page");
-  page.innerHTML = Object.hasOwn(models, view) ? modelPage(view) : views[view]();
+    page.innerHTML = saved?saved.content:Object.hasOwn(models, view) ? modelPage(view) : views[view]();
   page.classList.remove("enter");
   requestAnimationFrame(() => page.classList.add("enter"));
   if (view === "overview" && $("#trend")) drawTrend();
@@ -698,9 +703,9 @@ function monthlyForm(group, data, submitLabel = "保存填报") {
 }
 
 function dataPage() {
-  return headline("数据管理", "月报导入、分析导出与工作区管理") + importPanel() +
+    return headline("数据管理", "经营数据导入、分析导出与工作区管理") + periodPanel() + importPanel() +
     `<div class="split-grid">${part("工作区", state.mode === "demo" ? "当前使用虚构演示数据，可切换到空白的正式工作区。" : "当前使用正式工作区，数据保存在此浏览器中。", `<div class="button-row"><button class="button ${state.mode === "demo" ? "primary" : ""}" type="button" data-mode="live">正式工作区</button><button class="button" type="button" data-mode="demo">演示工作区</button></div>`)}
-    ${part("备份与导出", "JSON 备份包含门店、填报和行动。恢复备份会覆盖对应工作区。", `<div class="button-row"><button class="button" type="button" data-export="json">下载 JSON 备份</button><button class="button" type="button" data-export="csv">导出本月指标 CSV</button><button class="button" type="button" id="import-button">恢复备份</button><input id="import-file" type="file" accept=".json,application/json" hidden></div>`)}</div>` +
+      ${part("备份与导出", "JSON 备份包含经营表、名单、门店、填报和行动。恢复会覆盖对应工作区，请妥善保管。", `<div class="button-row"><button class="button" type="button" data-export="json">下载 JSON 备份</button><button class="button" type="button" data-export="csv">导出本月指标 CSV</button><button class="button" type="button" id="import-button">恢复备份</button><input id="import-file" type="file" accept=".json,application/json" hidden></div>`)}</div>` +
     part("门店档案", "店型用于风险投资回报基准。", (state.stores.length ? table(["门店", "店型", "录入月份", "操作"], state.stores.map(store => [esc(store.name), esc(store.type), state.records.filter(row => row.store === store.id && ready(row, "actual")).length, `<button class="text-button" type="button" data-edit-store="${esc(store.id)}">编辑</button>`])) : '<p class="notice">正式工作区可从添加第一家门店开始。</p>') + '<button class="button primary" type="button" data-edit-store="">添加门店</button>') +
     part("模型口径", "", pairs([["R-OEM · 零售经营", "进店量 × 成交率 × 件单价 × 连带率 → 销售额 → 经营利润"], ["G-OEM · 黄金珠宝", "新品与换新分算单克毛利，合并经营、资金与头寸损益"], ["S-RM · 风险运营", "按预算金价核算 ROI，以现金与安全边际识别风险"], ["C-RM · 竞品应对", "统一实付克价与交付克重份额，按威胁与保本测算登记行动"]]));
 }
@@ -753,7 +758,8 @@ function validateWorkspace(input) {
         !validText(task.result, 1200, task.status !== "已验证") || !statuses.includes(task.status) || !validDate(task.due)) throw new Error("行动记录格式无效。");
     taskIds.add(task.id);
   }
-  return input;
+    if(input.periodData!==undefined)validatePeriods(input.periodData);
+    return input;
 }
 function modal(title, content, submitLabel, onSubmit) {
   dialogReturnFocus = document.activeElement;
@@ -845,7 +851,7 @@ document.addEventListener("change", async event => {
       const file = input.files[0];
       if (file.size > 10 * 1024 * 1024) throw new Error("备份超过 10 MB。");
       const restored = validateWorkspace(JSON.parse(await file.text()));
-      modal("恢复工作区备份", `<p>将覆盖${restored.mode === "live" ? "正式" : "演示"}工作区，恢复 ${restored.stores.length} 家门店、${restored.records.length} 份月报和 ${restored.tasks.length} 条行动。</p>`, "覆盖并恢复", () => {
+      modal("恢复工作区备份", `<p>将覆盖${restored.mode === "live" ? "正式" : "演示"}工作区，恢复 ${restored.periodData?.reports.length||0} 份经营表、${restored.periodData?.people?.rows.length||0} 条名单记录、${restored.stores.length} 家门店、${restored.records.length} 份月报和 ${restored.tasks.length} 条行动。</p>`, "覆盖并恢复", () => {
         if (!commit(restored, "工作区已恢复。", true)) return false;
         selection = { ...selection, store: "all", month: initialMonth() };
         render();
