@@ -7,12 +7,12 @@ const models = {
     reference: "经营模型 / 零售经营模型 V1",
     formulas: [
       ["经营利润", "销售额 − 销售成本 − 固定费用 − 变动费用", "经营实际与目标使用同一套费用口径。"],
-      ["销售额", "进店量 × 成交率 × 件单价 × 连带率", "成交率是成交单数 ÷ 进店量。件单价以件数为分母，连带率是每单成交件数。"],
+      ["销售额", "进店组数 × 组均单数 × 件单价 × 连带率", "组均单数是成交单数 ÷ 进店组数，可超过 1。线下成交组率在经营表独立核算。件单价以件数为分母，连带率是每单成交件数。"],
       ["客单价", "销售额 ÷ 成交单数 = 件单价 × 连带率", "成交单数或成交件数为零时，对应比率显示为空。"],
       ["毛利与费比", "毛利额 = 销售额 − 销售成本，费用率 = 总费用 ÷ 销售额", "费用按固定和变动汇总，按用途填写的四类费用只用于分析占比。"],
       ["经营效率", "坪效 = 销售额 ÷ 面积，人效 = 毛利额 ÷ 在岗人数", "库存周转天数 = 平均库存成本 × 30 ÷ 销售成本。"],
       ["零售保本", "保本销售额 = 固定费用 ÷ 毛利率", "安全边际率 = 1 − 保本销售额 ÷ 销售额。风险模块采用边际贡献率，口径不同。"],
-      ["利润差异", "进店量贡献 + 成交率贡献 + 件单价贡献 + 连带率贡献 + 毛利率贡献 + 费用贡献 + 零销售成本调整", "按列示顺序逐项用实际值替换目标值。零销售时，销售成本单独归因。"]
+      ["利润差异", "进店组数贡献 + 组均单数贡献 + 件单价贡献 + 连带率贡献 + 毛利率贡献 + 费用贡献 + 零销售成本调整", "按列示顺序逐项用实际值替换目标值。零销售时，销售成本单独归因。"]
     ]
   },
   gold: {
@@ -69,7 +69,7 @@ function modelPage(key) {
     const body = selection.modelStep === "input" ? modelInput(model) :
       selection.modelStep === "formula" ? modelFormula(key, model) :
       recordsFor().length ? retailPage() : modelResult(key);
-    return headings + nav + body;
+    return headings + nav + retailReportContext() + body;
   }
   const navigation = `<nav class="model-steps" aria-label="${model.name}流程">${Object.entries(modelSteps).map(([step, label], index) =>
     `<button type="button" data-model-step="${step}"${step === selection.modelStep ? ' aria-current="step"' : ""}><span>${index + 1}</span>${label}</button>`

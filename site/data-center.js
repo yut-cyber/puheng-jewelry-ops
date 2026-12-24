@@ -266,7 +266,7 @@ async function sheetAction(key,button){
   if(key==="quick"){
     if(trial)throw Error("请先退出模拟。");
     session=null;
-    return sheetWindow("导入数据",`<p class="x-tip">${state.mode==="demo"?"演示":"正式"}工作区 · 确认导入后保存在当前浏览器。经营表与月报分开查看，店经理名单可重复使用。</p>${importTools()}`,buttonX("history","导入历史与回滚")+buttonX("close","关闭"));
+    return sheetWindow("导入数据",`<p class="x-tip">${state.mode==="demo"?"演示":"正式"}工作区 · 确认导入后保存在当前浏览器。经营表可直接分析，经营月从上月 26 日至本月 25 日。</p>${importTools()}`,buttonX("history","导入历史与回滚")+buttonX("close","关闭"));
   }
   if(key==="progress")return showFilings();
   if(key==="fill-store"){
@@ -294,6 +294,8 @@ async function sheetAction(key,button){
   }
   if(key==="choose")return $("#excel-file").click();
   if(key==="period-save")return savePeriods();
+  if(key.startsWith("reportnav-"))return switchReportView(key.slice(10));
+  if(key.startsWith("bind-"))return assignDirectory(key.slice(5));
   if(key.startsWith("assign-")&&!trial){
     const report=state.periodData.reports[Number(key.slice(7))];
     if(!report||report.scope)throw Error("请重新选择未设置周期的经营表。");

@@ -4,10 +4,11 @@
 const rate = value => value / 100;
 const divide = (numerator, denominator) => Number.isFinite(numerator) && denominator > 0 ? numerator / denominator : null;
 const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0);
-const daysIn = month => new Date(+month.slice(0, 4), +month.slice(5, 7), 0).getDate();
+const businessMonth = date => +date.slice(8)>25 ? previousMonth(date.slice(0,7),-1) : date.slice(0,7);
+const daysIn = month => new Date(+month.slice(0, 4), +month.slice(5, 7)-1, 0).getDate();
 
 const retailFields = [
-  ["visits", "进店量", "人", 1], ["orders", "成交单数", "单", 1], ["units", "成交件数", "件", 1],
+  ["visits", "进店量", "组", 1], ["orders", "成交单数", "单", 1], ["units", "成交件数", "件", 1],
   ["sales", "销售额", "元"], ["cost", "销售成本", "元"], ["fixed", "固定费用", "元"],
   ["variable", "变动费用", "元"]
 ];
@@ -80,7 +81,7 @@ function retailSafety(fixed, gross, sales) {
 function retailScenario(actual, changes) {
   const next = key => actual[key] * (1 + (changes[key] ?? 0) / 100);
   const conversion = next("conversion"), margin = next("margin"), attachment = next("attachment");
-  if (!actual.sales || conversion > 1 + 1e-12 || margin > 1 + 1e-12 || attachment < 1) return null;
+  if (!actual.sales || margin > 1 + 1e-12 || attachment < 1) return null;
   const sales = actual.sales * ["visits", "conversion", "unitPrice", "attachment"].reduce((factor, key) => factor * (1 + (changes[key] ?? 0) / 100), 1);
   const gross = sales * margin;
   return { sales, gross, profit: gross - next("expenses") };
@@ -90,7 +91,7 @@ function retailGap(actual, target) {
   const a = [actual.visits, actual.conversion ?? 0, actual.unitPrice ?? 0, actual.attachment ?? 0, actual.margin ?? 0];
   const t = [target.visits, target.conversion ?? 0, target.unitPrice ?? 0, target.attachment ?? 0, target.margin ?? 0];
   const product = values => values.reduce((total, value) => total * value, 1);
-  const labels = ["进店量", "成交率", "件单价", "连带率", "毛利率", "费用"];
+  const labels = ["进店组数", "组均单数", "件单价", "连带率", "毛利率", "费用"];
   const bridge = a.map((_, index) => product([...a.slice(0, index + 1), ...t.slice(index + 1)]) - product([...a.slice(0, index), ...t.slice(index)]));
   const contributions = [...bridge, target.expenses - actual.expenses].map((value, index) => ({ label: labels[index], value }));
   // A cost posted without sales cannot be represented by a gross margin rate.

@@ -96,29 +96,33 @@ function periodBody({pair,view,area},home=false){
   const tile=(label,value)=>`<div><span>${label}</span><strong>${value}</strong></div>`;
   const tabs={};
   if(ops)Object.assign(tabs,{performance:"经营表现",traffic:"客流与成交",online:"线上转化"});
+  if(home&&ops)Object.assign(tabs,bizViews);
   if(people)tabs.people="店经理名单";
   if(both)tabs.missing="待核对 "+(onlyOps.length+onlyPeople.length);
   const metric=view==="people"?
     [["名单门店",directory.length+" 家"],["区域",new Set(directory.map(r=>r.area).filter(Boolean)).size+" 个"],["已填店经理",directory.filter(r=>r.manager).length+" 家"],["关联经营表",ops?directory.filter(r=>r.matched).length+" 家":"未选择"]]:
     view==="missing"?[["已匹配",stores.length-onlyOps.length+" 家"],["仅经营表",onlyOps.length+" 家"],["仅名单",onlyPeople.length+" 家"]]:
     view==="online"?[["线上成交量",fmt(total.online)],["转化量",fmt(total.conversions)],["转化额",amount(total.revenue)],["转化毛利",amount(total.gross)]]:
-    [["净毛利",amount(total.net)],["净任务",amount(total.plan)],["净完成率",pct(total.rate)],["进店量",fmt(total.visits)]];
+    [["净毛利",amount(total.net)],["净任务",amount(total.plan)],["净完成率",pct(total.rate)],view==="goals"?[total.net>total.plan?"超额":"目标缺口",amount(total.net==null||total.plan==null?null:Math.abs(total.plan-total.net))]:["进店组数",fmt(total.visits)]];
   const org=r=>[esc(r.name),esc(r.area||"—"),esc(r.manager||"—")];
   const label=r=>[esc(r.name),...(people?[esc(r.manager||(r.matched?"—":"待核对"))]:[])];
   const first=["门店",...(people?["店经理"]:[])];
   let heads,rows;
-  if(view==="people"){
+  const detail=Object.hasOwn(bizViews,view)?businessTable(view,results):null;
+  if(detail){
+    ({heads,rows}=detail);
+  }else if(view==="people"){
     heads=["序号","门店","区域","店经理",...(ops?["经营表"]:[])];
     rows=directory.map(r=>[esc(r.serial||"—"),...org(r),...(ops?[r.matched?badge("green","已匹配"):badge("amber","未匹配")]:[])]);
   }else if(view==="missing"){
     heads=["门店","区域","店经理","数据来源"];
     rows=[...onlyOps.map(r=>[...org(r),badge("amber","仅经营表")]),...onlyPeople.map(r=>[...org(r),badge("unknown","仅名单")])];
   }else if(view==="traffic"){
-    heads=[...first,"进店任务","进店量","进店率","线下成交量","成交率","线上成交量"];
-    rows=results.map(r=>[...label(r),fmt(r.visitPlan),fmt(r.visits),pct(r.visitRate),fmt(r.offline),pct(r.dealRate),fmt(r.online)]);
+    heads=[...first,"进店任务（组）","进店组数","进店达成率","线下成交组数","成交组率","原表成交率","抖音核销量"];
+    rows=results.map(r=>[...label(r),fmt(r.visitPlan),fmt(r.visits),pct(operatingFacts([r]).entry),fmt(r.offline),pct(operatingFacts([r]).deal),pct(r.dealRate),fmt(r.online)]);
   }else if(view==="online"){
-    heads=[...first,"线上成交量","转化量","转化率","转化额（万）","转化毛利（万）"];
-    rows=results.map(r=>[...label(r),fmt(r.online),fmt(r.conversions),pct(r.conversionRate),fmt(r.revenue),fmt(r.gross)]);
+    heads=[...first,"抖音核销量","增购量","核销增购率","增购额（万）","增购毛利（万）","每次增购额","每次增购毛利","未增购量","每次核销增购毛利"];
+    rows=results.map(r=>[...label(r),fmt(r.online),fmt(r.conversions),pct(operatingFacts([r]).upsell),fmt(r.revenue),fmt(r.gross),money(operatingFacts([r]).perSale),money(operatingFacts([r]).perGain),fmt(operatingFacts([r]).unused),money(operatingFacts([r]).yield)]);
   }else{
     heads=[...first,"净完成率 ↓","净毛利（万）","净任务（万）","毛利率","排名","排名1"];
     const max=results.reduce((v,r)=>Math.max(v,r.rate||0),1);
@@ -127,15 +131,17 @@ function periodBody({pair,view,area},home=false){
   }
   const summary=both?`按店名匹配 ${stores.length-onlyOps.length} 家 · 仅经营表 ${onlyOps.length} 家 · 仅名单 ${onlyPeople.length} 家`:
     ops?"经营表 "+stores.length+" 家 · 添加名单可查看区域和店经理":"名单 "+roster.length+" 家 · 添加经营表可查看经营表现";
-  const note=view==="missing"?"仅按完整店名关联，未匹配门店不会自动合并。":view==="people"?"区域沿用原表分组。":
+  const note=detail?detail.note:view==="online"?"核销增购率＝增购量 ÷ 抖音核销量。增购额及毛利已含在门店业绩中，不重复累计。":view==="traffic"?"成交组率＝线下成交组数 ÷ 总进店组数。原表口径差异见指标核对。":view==="missing"?"仅按完整店名关联，未匹配门店不会自动合并。":view==="people"?"区域沿用原表分组。":
     "净完成率按净毛利合计 ÷ 净任务合计计算。其他比率和排名沿用原表。缺失值以 — 显示。";
   return `<div class="period">
     <div class="period-meta"><b>${summary}</b><span>${[ops,people].filter(Boolean).map(r=>esc(r.file)).join(" · ")}${ops?.skipped?" · 已排除 "+ops.skipped+" 行汇总":""}</span></div>
     <div class="period-tiles">${metric.map(m=>tile(...m)).join("")}</div>
+    ${home&&ops&&!["people","missing"].includes(view)?operationsStrip(results,view):""}
     <div class="period-controls"><div class="period-tabs">${Object.entries(tabs).map(([key,title])=>`<button type="button" aria-pressed="${view===key}" data-x="${home?"board":"period"}-${key}">${title}</button>`).join("")}</div>
     ${areas.length&&view!=="missing"?`<select id="${home?"board-area":"period-area"}" aria-label="区域筛选">${optionX("","全部区域",area)+areas.map(a=>optionX(a,a,area)).join("")}</select>`:""}</div>
-    <p class="x-tip">共 ${rows.length} 家 · ${note}</p>
-    ${rows.length?table(heads,rows):`<p class="notice">${view==="missing"?"两份表的门店均已匹配。":"该区域暂无匹配的经营数据。"}</p>`}
+    <p class="x-tip">共 ${rows.length} ${["issues","managers","regions"].includes(view)?"项":"家"} · ${note}</p>
+    ${rows.length?table(heads,rows):`<p class="notice">${view==="missing"?"两份表的门店均已匹配。":view==="issues"?"当前筛选未触发诊断规则。":"该区域暂无匹配的经营数据。"}</p>`}
+    ${home&&ops&&!["people","missing"].includes(view)?businessGuide(results,ops)+businessScenario(results)+pacePanel(ops,results):""}
     </div>`;
 }
 
@@ -164,6 +170,7 @@ function validatePeriods(data){
   for(const report of data.reports){
     check(report,"ops");
     if(report.scope)validateScope(report.scope);
+    if(report.directory)check(report.directory,"people");
     if(files.has(reportKey(report)))invalid();
     files.add(reportKey(report));
   }
@@ -174,12 +181,16 @@ function mergePeriods(data,pending,savedAt){
   const reports=data?.reports||[];
   const people=pending.people?{...pending.people,savedAt}:data?.people;
   const ops=pending.ops;
-  return validatePeriods({reports:ops?[{...ops,savedAt},...reports.filter(r=>reportKey(r)!==reportKey(ops))]:reports,people});
+  const archive=r=>r.directory?r:{...r,directory:data?.people||people};
+  const old=ops&&reports.find(r=>reportKey(r)===reportKey(ops));
+  const stored=reports.filter(r=>!ops||r!==old).map(archive);
+  if(ops)stored.unshift({...ops,savedAt,directory:ops.directory||old?.directory||people});
+  return validatePeriods({reports:stored,people});
 }
 function previewPeriods(pending){
   const data=state.periodData;
-  const pair={ops:pending.ops||data?.reports[0],people:pending.people||data?.people};
-  const prior=session?.pending?.ops===pending.ops?session:null;
+  const pair={ops:pending.ops||data?.reports[0],people:pending.ops?.directory||pending.people||data?.people};
+  const prior=pending.ops&&session?.pending?.ops===pending.ops?session:null;
   session={source:state,pair,pending,area:"",view:pending.ops?"performance":"people",
     original:prior?.original,scopeDraft:pending.ops?(prior?.scopeDraft||scopeDraft(pending.ops)):null};
   showPeriod();
@@ -189,8 +200,9 @@ function showPeriod(){
   const data=state.periodData;
   const notes=[];
   if(pending.ops)notes.push("经营表 "+pending.ops.rows.length+" 家");
-  else if(pair.ops)notes.push("关联已存经营表");
-  if(pending.people)notes.push((data?.people?"更新全部报表的店经理名单":"新增店经理名单")+" "+pending.people.rows.length+" 家");
+  else if(pair.ops)notes.push("已归档的人员归属不变");
+  if(pending.ops&&pair.people)notes.push("更新已有报表沿用原归属");
+  if(pending.people)notes.push((data?.people?"更新当前名单，保留历史归属":"新增店经理名单")+" "+pending.people.rows.length+" 家");
   else if(pair.people)notes.push("沿用已存名单");
   const add=pending.ops&&pending.people?"":'<input type="file" id="period-file" hidden accept=".xlsx">'+buttonX("period-add",pending.ops?(pair.people?"更换名单":"添加名单"):(pair.ops?"另选经营表":"添加经营表"));
   sheetWindow("核对导入数据",(pending.ops?scopeFields(session.scopeDraft):"")+periodBody(session),`<span class="period-privacy">${notes.join(" · ")}<br>保存至本浏览器的${state.mode==="demo"?"演示":"正式"}工作区，写入前自动备份。</span>
@@ -215,9 +227,9 @@ function savePeriods(){
 let periodBoard=null;
 function selectPeriod(key){
   const data=state.periodData;
-  const ops=key==="monthly"?null:data.reports[Number(key)]||data.reports[0];
+  const ops=key==="monthly"||key==="people"?null:data.reports[Number(key)]||data.reports[0];
   if(key!=="people"&&reportMonth(ops))selection.month=reportMonth(ops);
-  periodBoard={data,key,pair:{ops,people:data.people},area:"",view:key==="people"?"people":"performance"};
+  periodBoard={data,key,pair:{ops,people:ops?.directory||data.people},area:"",view:key==="people"?"people":"performance"};
 }
 function periodDashboard(){
   const data=state.periodData;
@@ -231,7 +243,7 @@ function periodDashboard(){
   const report=key==="people"?pair.people:pair.ops;
   return {
     stamp:report.savedAt,
-    content:(key==="people"?"":reportSummary(report,key))+'<section class="card pane period-board">'+periodBody(periodBoard,true)+'</section>'
+    content:(key==="people"||reportMonth(report)?"":reportSummary(report,key))+'<section class="card pane period-board">'+(key==="people"?"":directoryNotice(report,key))+periodBody(periodBoard,true)+'</section>'+(reportMonth(report)?reportSummary(report,key):"")
   };
 }
 function periodPanel(){
@@ -246,7 +258,7 @@ function periodPanel(){
 function removePeriod(key){
   const source=state,data=source.periodData;
   const report=key==="people"?data.people:data.reports[Number(key)];
-  modal("移除已导入数据",`<p>将从当前工作区移除「${esc(report.file)}」${report.kind==="ops"?esc(scopeName(report)):""}。已建档门店、已填月报保留，未补齐的预填数据随表移除。操作前自动备份。</p>`,"确认移除",()=>{
+  modal("移除已导入数据",`<p>将从当前工作区移除「${esc(report.file)}」${report.kind==="ops"?esc(scopeName(report)):""}。已归档的历史名单、已建档门店和已填月报保留，未补齐的预填数据随表移除。操作前自动备份。</p>`,"确认移除",()=>{
     const reports=data.reports.filter(r=>r!==report);
     const people=key==="people"?undefined:data.people;
     const next={...source};

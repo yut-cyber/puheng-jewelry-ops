@@ -39,7 +39,7 @@ const nav = [
 ];
 const sections = Object.fromEntries(nav);
 const storeKey = "puheng-workspace-v1-";
-const liveMonth = () => new Date().toLocaleDateString("sv-SE").slice(0, 7);
+const liveMonth = () => businessMonth(new Date().toLocaleDateString("sv-SE"));
 const newWorkspace = () => ({ version: 1, mode: "live", stores: [], records: [], tasks: [] });
 
 const loadedSnapshots = new Map();
@@ -125,7 +125,7 @@ function render() {
   const view = activePage();
   if (view==="overview" || view==="stores") selection.store="all";
   $("#navigation").innerHTML = nav.map(([key,label]) =>
-    `${key==="retail"?"<small>经营分析</small>":key==="stores"?"<small>运营管理</small>":""}<a href="#${key}" ${key===view?'aria-current="page"':""}>${icon(key)}${label}</a>`).join("");
+    `${key==="retail"?businessRail()+"<small>专项模型</small>":key==="stores"?"<small>运营管理</small>":""}<a href="#${key}" ${key==="overview"&&state.periodData?.reports.length&&!trial?'data-x="reportnav-performance"':""} ${key===view&&!(view==="overview"&&periodBoard?.pair.ops&&["traffic","online","goals","regions","managers","issues"].includes(periodBoard.view))?'aria-current="page"':""}>${icon(key)}${label}</a>`).join("");
   const home=view==="overview";
     const hasPeriods=home&&!trial&&!!state.periodData;
     $("#overview-source").hidden=!hasPeriods;
@@ -147,6 +147,8 @@ function render() {
   $("#store-filter").innerHTML = `<select id="store" aria-label="门店"><option value="all">全部门店</option>${state.stores.map(store => `<option value="${esc(store.id)}">${esc(store.name)}</option>`).join("")}</select>`;
   $("#store").value = selection.store;
   $("#month").value = selection.month;
+  $("#month").title = previousMonth(selection.month)+"-26 至 "+selection.month+"-25";
+  if(home&&!saved)$("#last-import").textContent+=" · "+$("#month").title;
   const views = { overview, stores:storeAnalysisPage, actions: actionsPage, input: inputPage, data: dataPage };
   const page = $("#page");
     page.innerHTML = saved?saved.content:Object.hasOwn(models, view) ? modelPage(view) : views[view]();
@@ -296,7 +298,7 @@ function focusStore(prompt) {
   return part("选择门店", prompt, `<div class="store-choices">${state.stores.map(store => `<button class="store-choice" type="button" data-store="${esc(store.id)}"><span>${esc(store.name)}<small>${esc(store.type)}</small></span>${icon("arrow")}</button>`).join("")}</div>`);
 }
 const retailLevers = [
-  ["visits", "进店量", fmt], ["conversion", "成交率", pct], ["unitPrice", "件单价", money],
+  ["visits", "进店量", fmt], ["conversion", "组均单数", fmt], ["unitPrice", "件单价", money],
   ["attachment", "连带率", fmt], ["margin", "毛利率", pct], ["expenses", "费用", money, true]
 ];
 const retailMetrics = [...retailLevers, ["sales", "销售额", money], ["gross", "毛利额", money], ["profit", "经营利润", money]];
@@ -348,7 +350,7 @@ function retailMatrix(rows, matched, actual, target, peers, tasks) {
 
 function scenarioResult(a, changes) {
   const next = retailScenario(a, changes);
-  if (!next) return "请确保成交率、毛利率不超过 100%，连带率不低于 1。";
+  if (!next) return "请确保毛利率不超过 100%，连带率不低于 1。";
   return comparisonBars([["实际利润",a.profit],["模拟利润",next.profit]]) + `预计销售额 ${compact(next.sales)} · 毛利额 ${compact(next.gross)}<br>预计利润 <strong>${money(next.profit)}</strong>　${retailDelta(next.profit, a.profit, money)}`;
 }
 
@@ -404,17 +406,17 @@ function retailDetails(a, paired, target) {
 
 // Retail indicators are derived from the same monthly inputs as the full form.
 const metricSpecs = {
-  sales: ["销售额", "进店量 × 成交率 × 件单价 × 连带率", "sales visits orders units", a =>
-    [fmt(a.visits), pct(a.conversion), money(a.unitPrice), fmt(a.attachment)].join(" × ")],
+  sales: ["销售额", "进店组数 × 组均单数 × 件单价 × 连带率", "sales visits orders units", a =>
+    [fmt(a.visits), fmt(a.conversion), money(a.unitPrice), fmt(a.attachment)].join(" × ")],
   gross: ["毛利额", "销售额 − 销售成本", "sales cost", a => money(a.sales)+" − "+money(a.cost)],
   expenses: ["经营费用", "固定费用 + 变动费用", "fixed variable", a => money(a.fixed)+" + "+money(a.variable)],
   profit: ["经营利润", "毛利额 − 经营费用", "sales cost fixed variable", a => money(a.gross)+" − "+money(a.expenses)],
   margin: ["毛利率", "毛利额 ÷ 销售额", "sales cost", a => money(a.gross)+" ÷ "+money(a.sales), pct],
-  conversion: ["成交率", "成交单数 ÷ 进店量", "visits orders units", a => fmt(a.orders)+" ÷ "+fmt(a.visits), pct],
+  conversion: ["组均单数", "成交单数 ÷ 进店组数", "visits orders units", a => fmt(a.orders)+" ÷ "+fmt(a.visits), fmt],
   attachment: ["连带率", "成交件数 ÷ 成交单数", "units orders visits", a => fmt(a.units)+" ÷ "+fmt(a.orders), fmt],
   unitPrice: ["件单价", "销售额 ÷ 成交件数", "sales units orders", a => money(a.sales)+" ÷ "+fmt(a.units)],
   atv: ["客单价", "销售额 ÷ 成交单数", "sales orders visits units", a => money(a.sales)+" ÷ "+fmt(a.orders)],
-  visits: ["进店量", "当月去重进店人数", "visits orders", a => fmt(a.visits)+" 人", fmt],
+  visits: ["进店量", "当月进店组数", "visits orders", a => fmt(a.visits)+" 组", fmt],
   orders: ["成交单数", "当月有效成交订单", "orders visits units", a => fmt(a.orders)+" 单", fmt],
   units: ["成交件数", "当月实际销售件数", "units orders", a => fmt(a.units)+" 件", fmt]
 };
@@ -478,7 +480,7 @@ function inspectMetric(key, pairedOnly = false, storeId = null) {
     const target = hasGroup(row,"target") || addTarget;
     preview.innerHTML = metricComparison(key,retail(row.actual),hasGroup(row,"target") ? retail(row.target) : null);
     $("#metric-note").textContent = "修改原始数据即可预览。展示值经四舍五入，核算使用完整精度。" +
-      (key === "sales" ? "销售额按实收录入，成交率、件单价与连带率自动反算。" : "");
+      (key === "sales" ? "销售额按实收录入，组均单数、件单价与连带率自动反算。" : "");
     const keys = addTarget ? retailFields.map(([id]) => id) : fields.split(" ");
     const extras = retailExtras.filter(([id]) => {
       const related = ["rent","payroll","marketing","admin"].includes(id) ? keys.includes("fixed") :
@@ -711,7 +713,7 @@ function dataPage() {
     `<div class="split-grid">${part("工作区", state.mode === "demo" ? "当前使用虚构演示数据，可切换到空白的正式工作区。" : "当前使用正式工作区，数据保存在此浏览器中。", `<div class="button-row"><button class="button ${state.mode === "demo" ? "primary" : ""}" type="button" data-mode="live">正式工作区</button><button class="button" type="button" data-mode="demo">演示工作区</button></div>`)}
       ${part("备份与导出", "JSON 备份包含经营表、名单、门店、填报和行动。恢复会覆盖对应工作区，请妥善保管。", `<div class="button-row"><button class="button" type="button" data-export="json">下载 JSON 备份</button><button class="button" type="button" data-export="csv">导出本月指标 CSV</button><button class="button" type="button" id="import-button">恢复备份</button><input id="import-file" type="file" accept=".json,application/json" hidden></div>`)}</div>` +
     part("门店档案", "店型用于风险投资回报基准。", (state.stores.length ? table(["门店", "店型", "录入月份", "操作"], state.stores.map(store => [esc(store.name), esc(store.type), state.records.filter(row => row.store === store.id && ready(row, "actual")).length, `<button class="text-button" type="button" data-edit-store="${esc(store.id)}">编辑</button>`])) : '<p class="notice">正式工作区可从添加第一家门店开始。</p>') + '<button class="button primary" type="button" data-edit-store="">添加门店</button>') +
-    part("模型口径", "", pairs([["R-OEM · 零售经营", "进店量 × 成交率 × 件单价 × 连带率 → 销售额 → 经营利润"], ["G-OEM · 黄金珠宝", "新品与换新分算单克毛利，合并经营、资金与头寸损益"], ["S-RM · 风险运营", "按预算金价核算 ROI，以现金与安全边际识别风险"], ["C-RM · 竞品应对", "统一实付克价与交付克重份额，按威胁与保本测算登记行动"]]));
+    part("模型口径", "", pairs([["R-OEM · 零售经营", "进店组数 × 组均单数 × 件单价 × 连带率 → 销售额 → 经营利润"], ["G-OEM · 黄金珠宝", "新品与换新分算单克毛利，合并经营、资金与头寸损益"], ["S-RM · 风险运营", "按预算金价核算 ROI，以现金与安全边际识别风险"], ["C-RM · 竞品应对", "统一实付克价与交付克重份额，按威胁与保本测算登记行动"]]));
 }
 function validateGroup(group, values) {
   for (const [key, label, , step = .01, max = 1e12, min = 0] of fieldGroups[group][1]) {
@@ -728,7 +730,7 @@ function validateGroup(group, values) {
     const categories = ["rent", "payroll", "marketing", "admin"].map(k => values[k]).filter(Number.isFinite);
     const difference = categories.reduce((a,b) => a+b, 0) - values.fixed - values.variable;
     if (difference > .001 || (categories.length === 4 && difference < -.001)) throw new Error("请核对费用分类，四项填齐时须与费用合计一致。");
-    if (orders > visits || units < orders || (sales > 0 && (!orders || !units)) || (!orders && units)) throw new Error("请核对进店量、成交单数、成交件数和销售额。");
+    if (units < orders || (sales > 0 && (!orders || !units)) || (!orders && units)) throw new Error("请核对进店量、成交单数、成交件数和销售额。");
   }
   if (group === "gold" && values.creditGrams > values.tradeGrams) throw new Error("抵扣克重须小于或等于换新交付克重。");
   if (group === "competition") {
@@ -891,7 +893,7 @@ document.addEventListener("click", event => {
       ["综合毛利率","全公司毛利额 ÷ 销售额。"],
       ["门店达成率","实际 ÷ 目标。费用越低越好，非正目标不计算。"],
       ["利润差额","实际经营利润减目标利润。"],
-      ["减利因素","依次替换进店量、成交率、件单价、连带率、毛利率和费用。"],
+      ["减利因素","依次替换进店组数、组均单数、件单价、连带率、毛利率和费用。"],
       ["现金安全天数","可动现金 ÷ 当月日均现金支出。"]
     ]),"查看零售经营",()=>{location.hash="retail";return true;});
     return;

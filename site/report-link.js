@@ -2,37 +2,41 @@
 
 const scopeKinds={month:"月度",quarter:"季度",year:"年度",range:"自定义区间"};
 const scopeModes={both:"经营实际与目标",actual:"经营实际",target:"经营目标"};
-const reportMonth=r=>r?.scope?.kind==="month"?r.scope.start.slice(0,7):"";
+const reportMonth=r=>r?.scope?.kind==="month"?r.scope.end.slice(0,7):"";
 const reportKey=r=>JSON.stringify([r.file,r.scope?.start,r.scope?.end,r.scope?.mode]);
-const scopeName=r=>!r.scope?"待确认周期":(reportMonth(r)||r.scope.start+" 至 "+r.scope.end)+" · "+scopeModes[r.scope.mode];
+const scopeName=r=>!r.scope?"待确认周期":(!r.scope.calendar&&r.scope.kind!=="range"?"原自然期 · ":"")+(reportMonth(r)||r.scope.start+" 至 "+r.scope.end)+" · "+scopeModes[r.scope.mode];
 const dateOK=d=>typeof d==="string"&&validDate(d)&&d.slice(0,4)>="1900"&&d.slice(0,4)<="9999";
-const lastDay=m=>m+"-"+daysIn(m);
+const lastDay=m=>m+"-"+new Date(+m.slice(0,4),+m.slice(5),0).getDate();
 function detectPeriod(file){
   const dates=Array.from(file.matchAll(/(?<!\d)(\d{4}|\d{2})[年.\/-](\d{1,2})[月.\/-](\d{1,2})(?!\d)/g),
     ([,y,m,d])=>(y.length===2?"20"+y:y)+"-"+m.padStart(2,"0")+"-"+d.padStart(2,"0")).filter(dateOK);
   const month=file.match(/(?<!\d)(\d{4})[年.\/-]?(0?[1-9]|1[0-2])(?!\d)/);
   const start=dates[0],end=dates[1];
-  if(end&&start<=end)return {start,end,kind:start.endsWith("-01")&&end===lastDay(start.slice(0,7))?"month":"range"};
-  const m=start?.slice(0,7)||(month?month[1]+"-"+month[2].padStart(2,"0"):"");
-  return {kind:"month",start:m?m+"-01":"",end:m?lastDay(m):""};
+  if(end&&start<=end)return {start,end,kind:start===previousMonth(end.slice(0,7))+"-26"&&end.endsWith("-25")?"month":"range"};
+  const m=(start?businessMonth(start):"")||(month?month[1]+"-"+month[2].padStart(2,"0"):"");
+  return {kind:"month",start:m?previousMonth(m)+"-26":"",end:m?m+"-25":""};
 }
 function scopeDraft(report){
   const hint=detectPeriod(report.file);
-  const month=hint.start.slice(0,7);
+  const month=hint.kind==="month"?hint.end.slice(0,7):hint.start?businessMonth(hint.start):"";
   return {kind:hint.kind,mode:"both",month,year:(month||selection.month).slice(0,4),
     quarter:Math.ceil(Number((month||selection.month).slice(5))/3),start:hint.start,end:hint.end,
     type:"",types:{},action:"auto",orders:false,update:false,confirm:false,hint};
 }
 function scopeDates(d){
   if(d.kind==="range")return [d.start,d.end];
-  if(d.kind==="month")return [d.month+"-01",monthValid(d.month)?lastDay(d.month):""];
+  if(d.kind==="month")return monthValid(d.month)?[previousMonth(d.month)+"-26",d.month+"-25"]:["",""];
   const q=d.kind==="quarter",pad=n=>String(n).padStart(2,"0");
-  return [d.year+"-"+pad(q?d.quarter*3-2:1)+"-01",lastDay(d.year+"-"+pad(q?d.quarter*3:12))];
+  return [previousMonth(d.year+"-"+pad(q?d.quarter*3-2:1))+"-26",d.year+"-"+pad(q?d.quarter*3:12)+"-25"];
 }
 function validateScope(s){
   if(!Object.hasOwn(scopeKinds,s?.kind)||!Object.hasOwn(scopeModes,s.mode)||!dateOK(s.start)||!dateOK(s.end)||s.start>s.end||
       typeof s.orders!=="boolean")throw Error("请选择有效的统计周期，结束日期不能早于开始日期。");
-  const month=s.start.slice(0,7);
+  if(!s.calendar&&s.kind!=="range"&&s.start.endsWith("-01")&&s.end===lastDay(s.end.slice(0,7))){
+    const m=s.start.slice(0,7),n=s.end.slice(0,7);
+    if(s.kind==="month"?m===n:m.slice(0,4)===n.slice(0,4)&&(s.kind==="year"?m.endsWith("01")&&n.endsWith("12"):+n.slice(5)%3===0&&+n.slice(5)- +m.slice(5)===2))return;
+  }
+  const month=s.end.slice(0,7);
   const [start,end]=scopeDates({...s,month,year:month.slice(0,4),quarter:Math.ceil(Number(month.slice(5))/3)});
   if(s.start!==start||s.end!==end)throw Error("报表日期与统计周期不一致。");
 }
@@ -51,8 +55,8 @@ function scopeFields(d){
   return `<section class="scope-fields">
     <div class="x-controls">${select("kind","统计周期",scopeKinds)}${dateFields}${select("mode","模型取数",scopeModes)}${select("action","导入方式",{auto:"自动匹配",create:"仅新增",replace:"仅更新已有表"})}
     ${newCount?select("type","新门店店型 · "+newCount+" 家",{"":"请选择",...Object.fromEntries(Object.keys(storeTypes).map(t=>[t,t]))}):""}</div>
-    ${overrides}<p class="x-tip">${hint.start?"文件名推测 "+hint.start+" 至 "+hint.end+"。":""}${monthly?"按店名关联同月模型。实际取进店量，目标取进店任务。缺项留待补录。":"保留整段数据，仅做区间统计，不拆分或写入单月模型。"}</p>
-    <div class="scope-checks">${monthly&&d.mode!=="target"?check("orders","确认线下成交量等于成交单数"):""}
+    ${overrides}<p class="x-tip">${hint.start?"文件名推测 "+hint.start+" 至 "+hint.end+"。":""}${monthly?"经营月为上月 26 日至本月 25 日。进店、成交按组统计，开单数须来自销售明细。":"保留整段数据，仅做区间统计，不拆分或写入单月模型。"}</p>
+    <div class="scope-checks">
     ${monthly?check("update","允许用原表匹配字段更新已填月报"):""}
     ${monthly&&hint.kind==="range"?check("confirm","已核实文件内容仅为所选单月，忽略文件名区间"):""}</div>
     <div id="scope-status" class="x-tip">${scopeStatus(d)}</div></section>`;
@@ -60,12 +64,13 @@ function scopeFields(d){
 function scopeStatus(d){
   const [start,end]=scopeDates(d);
   if(!dateOK(start)||!dateOK(end))return "请先选择归属周期。";
+  const dates=start+" 至 "+end+" · ";
   const key=reportKey({file:session.pending.ops.file,scope:{start,end,mode:d.mode}});
   const replacing=state.periodData?.reports.some(r=>r!==session.original&&reportKey(r)===key);
   if(replacing&&d.action==="create")return "同周期报表已存在，请切换为更新或更改统计周期。";
   if(!replacing&&d.action==="replace")return "未找到同名、同周期、同口径的报表，请核对或选择新增。";
-  if(!replacing)return "新增经营表 · 按文件名、周期和取数口径分别保存。";
-  return "更新同文件、同周期、同口径的经营表 · 已填月报"+(d.update&&d.kind==="month"?"同步更新匹配字段":"保持原值")+"。";
+  if(!replacing)return dates+"新增经营表 · 按文件名、周期和取数口径分别保存。";
+  return dates+"更新同文件、同周期、同口径的经营表 · 已填月报"+(d.update&&d.kind==="month"?"同步更新匹配字段":"保持原值")+"。";
 }
 function scopeChange(el){
   const d=session.scopeDraft,k=el.dataset.scopeField;
@@ -82,7 +87,7 @@ function reportDraft(source,report,group){
   const values={...source.inputs?.[group]};
   if(group==="actual"){
     if(source.visits!=null)values.visits=source.visits;
-    if(s.orders&&source.offline!=null)values.orders=source.offline;
+    // 成交组数与开单数独立保存。
   }
   if(group==="target"&&source.visitPlan!=null)values.visits=source.visitPlan;
   return values;
@@ -104,7 +109,7 @@ function linkReport(source,pending,d,original,time){
   const base=original?{...existing,reports:existing.reports.filter(r=>r!==original)}:existing;
   if(!pending.ops){next.periodData=mergePeriods(base,pending,time);return next;}
   const [start,end]=scopeDates(d);
-  const scope={kind:d.kind,mode:d.mode,start,end,orders:!!d.orders&&d.mode!=="target"};
+  const scope={kind:d.kind,mode:d.mode,start,end,orders:false,calendar:"26-25"};
   validateScope(scope);
   if(d.kind==="month"&&d.hint.kind==="range"&&!d.confirm)throw Error("文件名包含日期区间，请核对数据确属所选单月后再勾选确认。");
   const ops={...pending.ops,scope,rows:pending.ops.rows.map(r=>({...r}))};
@@ -217,7 +222,7 @@ function linkedForm(group,data){
   return {data:{...data,[group]:input.values},note:`<p class="x-note">${from?"关联经营表 · "+esc(from)+"　":""}${info}</p>`};
 }
 function periodRows(report,area){
-  const directory=new Map(state.periodData?.people?.rows.map(r=>[r.name,r.area]));
+  const directory=new Map((report.directory||state.periodData?.people)?.rows.map(r=>[r.name,r.area]));
   return report.rows.filter(r=>!area||directory.get(r.name)===area);
 }
 function linkStatus(store,month,model){
@@ -233,7 +238,7 @@ function reportSummary(report,key){
   const month=reportMonth(report);
   if(!month){
     const t=report.scope?scopeName(report):"历史经营表 · 尚未设置周期";
-    return part(t,report.scope?"区间汇总单独查看。月度模型需要每家门店的单月数据。":"确认统计周期后，可以关联对应月份的模型。",report.scope?"":buttonX("assign-"+key,"设置周期",true));
+    return part(t,report.scope?"已按原表汇总。财务模型需导入独立经营月，区间数据不拆分。":"确认统计周期后，可以关联对应月份的模型。",report.scope?"":buttonX("assign-"+key,"设置周期",true));
   }
   const rows=periodRows(report,periodBoard.area);
   const choices=[...Object.keys(models),"target"];
@@ -258,7 +263,7 @@ function showLinkStatus(key){
     const a=retail(parts[0].values);
     let metric="—";
     if(key==="retail"||key==="target"){
-      const labels=[["进店",fmt(a.visits)],["成交率",pct(a.conversion)],["毛利",money(a.gross)],["利润",money(a.profit)]];
+      const labels=[["进店",fmt(a.visits)],["组均单数",fmt(a.conversion)],["毛利",money(a.gross)],["利润",money(a.profit)]];
       metric=labels.filter(([,v])=>v!=="—").map(([k,v])=>k+" "+v).join(" · ")||"—";
     }else if(!next){
       const g=gold(row.gold,a.expenses);

@@ -103,8 +103,8 @@ function reverseProfit(a, desired) {
   const sales = Math.max(0,(desired+a.expenses)/a.margin);
   const required = sales/a.sales;
   const conversion = a.conversion*required;
-  return pairs([["所需销售额",money(sales)],["仅调整进店量",fmt(Math.ceil(a.visits*required-1e-9))+" 人"],
-    ["仅调整成交率",conversion>1?"超过 100%，不可达":pct(conversion)],["仅调整件单价",money(a.unitPrice*required)],
+  return pairs([["所需销售额",money(sales)],["仅调整进店量",fmt(Math.ceil(a.visits*required-1e-9))+" 组"],
+    ["仅调整组均单数",fmt(conversion)],["仅调整件单价",money(a.unitPrice*required)],
     ["仅调整费用",desired>a.gross?"仅节费不可达":money(a.gross-desired)]]);
 }
 

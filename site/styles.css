@@ -830,3 +830,21 @@ body { font-family:"Segoe UI","PingFang SC","Microsoft YaHei UI",sans-serif; }
   .link-stat {padding:10px}
   .link-overview .section-head {flex-wrap:wrap}
 }
+.biz-strip {display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--stroke);border-radius:14px;padding:16px 0;margin-bottom:18px}
+.biz-strip div {padding:0 16px;display:grid;gap:6px}
+.biz-strip div+div {border-left:1px solid var(--stroke)}
+.biz-strip span,.directory-note {font-size:12px;color:var(--muted)}
+.biz-strip b {font-size:19px;font-weight:600;color:#215f65}
+.biz-guide {border-top:1px solid var(--stroke);margin-top:14px;padding-top:14px;font-size:13px}
+.biz-guide summary {font-weight:600;color:var(--blue)}
+.biz-guide label {display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.biz-guide input[type=range] {flex:1;accent-color:var(--blue)}
+.directory-note {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;overflow-wrap:anywhere}
+.directory-note .button {font-size:12px;padding:5px 10px}
+.period-tabs {max-width:100%}
+@media(max-width:760px){
+ .biz-strip {grid-template-columns:repeat(2,minmax(0,1fr));row-gap:14px}
+ .biz-strip div {padding:0 10px}
+ .biz-strip div:nth-child(3){border:0}
+ .biz-strip b {font-size:16px;overflow-wrap:anywhere}
+}

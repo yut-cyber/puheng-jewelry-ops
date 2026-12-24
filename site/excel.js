@@ -17,9 +17,9 @@ function fieldCatalog(){
 function rawCell(cell){
   const v=cell.value;
   if (v==null) return "";
-  if (v instanceof Date) return v.toISOString().slice(0,7);
+  if (v instanceof Date) return v.toISOString().slice(0,10);
   if (typeof v==="object"){
-    if (v.formula || v.sharedFormula) return v.result instanceof Date?v.result.toISOString().slice(0,7):
+    if (v.formula || v.sharedFormula) return v.result instanceof Date?v.result.toISOString().slice(0,10):
       v.result==null || typeof v.result==="object"?"⚠ 公式无有效结果":v.result;
     if (v.richText) return v.richText.map(x=>x.text).join("");
     return v.text??"⚠ 无效单元格";
@@ -50,7 +50,7 @@ function matchColumn(text,scope="actual"){
   if(exact) return exact.key;
   const h=normalizeHeader(text);
   const aliases={"门店名称":"门店","店铺名称":"门店","分店":"门店","店名":"门店","门店类型":"店型","经营月份":"月份","年月":"月份","日期":"月份","月度":"月份",
-    "开单数":"orders","订单数":"orders","成交量":"orders","销售件数":"units","销售数量":"units","件数":"units","进店人数":"visits","实收金额":"sales","商品成本":"cost","总费用":"expenses","费用":"expenses","利润":"profit","固定费用比例":"fixedRate","销售收入":"sales"};
+    "开单数":"orders","订单数":"orders","销售件数":"units","销售数量":"units","件数":"units","进店组数":"visits","实收金额":"sales","商品成本":"cost","总费用":"expenses","费用":"expenses","利润":"profit","固定费用比例":"fixedRate","销售收入":"sales"};
   const group=/目标|预算/.test(text)&&scope==="actual"?"target":scope;
   const key=h.replace(/^经营目标|^经营实际|^目标/,"");
   if(Object.hasOwn(aliases,key))return baseHeaders.includes(aliases[key])?aliases[key]:group+"."+aliases[key];
@@ -60,6 +60,11 @@ function valueInUnits(raw,field,tenK=false){
   const s=String(raw??"").trim();
   if(!s)return "";
   if(field.key==="月份"){
+    const full=s.match(/^(\d{4})[年.\/-](\d{1,2})[月.\/-](\d{1,2})日?$/);
+    if(full){
+      const date=full[1]+"-"+full[2].padStart(2,"0")+"-"+full[3].padStart(2,"0");
+      return dateOK(date)?businessMonth(date):s;
+    }
     return s.replace(/^(\d{4})[年.\/-]?(\d{1,2})(?:月|[.\/-]\d{1,2})?$/,(_,y,m)=>y+"-"+m.padStart(2,"0"));
   }
   if(!field.group||field.id==="evidence")return s;
@@ -146,8 +151,8 @@ function buildBook(data,kind){
   addReport("门店经营对标",["销售额","毛利额","经营利润","目标利润","利润差额"],(r,a)=>{
     const t=hasGroup(r,"target")?retail(r.target):null;return [a.sales,a.gross,a.profit,t?.profit,t?a.profit-t.profit:null];
   });
-  addReport("零售经营分析",["进店量","成交单数","成交件数","成交率","件单价","连带率","客单价","毛利率","费用率"],(r,a)=>[a.visits,a.orders,a.units,a.conversion,a.unitPrice,a.attachment,a.atv,a.margin,a.expenseRate]);
-  addReport("利润差异归因",["进店量贡献","成交率贡献","件单价贡献","连带率贡献","毛利率贡献","费用贡献","零销售成本调整"],(r,a)=>hasGroup(r,"target")?retailGap(a,retail(r.target)).map(g=>g.value):null);
+  addReport("零售经营分析",["进店量","成交单数","成交件数","组均单数","件单价","连带率","客单价","毛利率","费用率"],(r,a)=>[a.visits,a.orders,a.units,a.conversion,a.unitPrice,a.attachment,a.atv,a.margin,a.expenseRate]);
+  addReport("利润差异归因",["进店量贡献","组均单数贡献","件单价贡献","连带率贡献","毛利率贡献","费用贡献","零销售成本调整"],(r,a)=>hasGroup(r,"target")?retailGap(a,retail(r.target)).map(g=>g.value):null);
   addReport("黄金经营结构",["新品毛利","换新毛利","黄金毛利","资金成本","经营利润","敞口损益"],(r,a)=>{
     if(!hasGroup(r,"gold"))return;const g=gold(r.gold,a.expenses);return [g.fresh,g.trade,g.gramGross,g.carry,g.operating,g.capital];
   });

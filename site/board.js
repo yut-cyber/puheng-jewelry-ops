@@ -2,7 +2,7 @@
 
 // Keep the company scope separate from the store being inspected.
 const matrixFields = () => [
-  ["sales","销售额",money], ["conversion","成交率",pct], ["unitPrice","件单价",money],
+  ["sales","销售额",money], ["conversion","组均单数",fmt], ["unitPrice","件单价",money],
   ["attachment","连带率",fmt], ["margin","毛利率",pct], ["expenses","费用",money], ["profit","利润",money]
 ];
 
